@@ -16,7 +16,7 @@ const networks = Object.fromEntries(
   (Object.keys(CHAINS) as ChainKey[]).map((key) => {
     const chain = CHAINS[key];
     const network: NetworkUserConfig = {
-      url: resolveRpcUrl(chain),
+      url: resolveRpcUrl(chain, process.env),
       chainId: chain.id,
       accounts,
     };

@@ -7,6 +7,13 @@ describe("chain config", () => {
     expect(new Set(CHAIN_LIST.map((c) => c.id)).size).to.equal(7);
   });
 
+  it("gives every chain a distinct https fallback RPC", () => {
+    for (const c of CHAIN_LIST) {
+      expect(c.fallbackRpcUrl, c.name).to.match(/^https:\/\//);
+      expect(c.fallbackRpcUrl, c.name).to.not.equal(c.rpcUrl);
+    }
+  });
+
   it("looks chains up by id", () => {
     expect(getChainById(84532)?.key).to.equal("baseSepolia");
     expect(getChainById(1)).to.equal(undefined);

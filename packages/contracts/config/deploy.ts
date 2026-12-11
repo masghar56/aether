@@ -5,10 +5,10 @@
  */
 import { z } from "zod";
 import { parseUnits } from "ethers";
-import { CHAINS } from "./chains";
+import { CHAINS, LOCAL_CHAIN } from "./chains";
 
 /** Hardhat's chain id, for both the in-process network and `hardhat node` (deploy:local). */
-export const LOCAL_CHAIN_ID = 31337;
+export const LOCAL_CHAIN_ID = LOCAL_CHAIN.id;
 
 /** Placeholder for "this chain's wrapped native token" in PAIRS (WETH, WPOL, WBNB or WAVAX). */
 export const WNATIVE = "WNATIVE";
@@ -157,7 +157,7 @@ export const CHAIN_DEPLOY: Readonly<Record<number, ChainDeployConfig>> = Object.
     {
       ...ETH,
       chainId: LOCAL_CHAIN_ID,
-      name: "Hardhat (local)",
+      name: LOCAL_CHAIN.name,
       nativeSymbol: "ETH",
       rewardBlockTimeMs: 12_000, // automine: one block per tx; nominal value only
       measurableBlockTime: false,
