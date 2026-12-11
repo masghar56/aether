@@ -55,10 +55,13 @@ pnpm contracts exec hardhat run scripts/deploy.ts --network baseSepolia
 │       ├── config/chains.ts  # typed registry of the 7 testnets (single source of truth)
 │       ├── contracts/        # Solidity sources
 │       │   ├── core/         # AetherERC20 (LP token + permit), AetherPair, AetherFactory
-│       │   ├── interfaces/   # IAetherERC20, IAetherPair, IAetherFactory, IAetherCallee, IERC20Balance
-│       │   ├── libraries/    # Math (min, sqrt), UQ112x112, TransferHelper
-│       │   └── (planned)     # periphery/ (phase 2), tokens/ + farm/ (phase 4)
-│       ├── test/             # mocha/chai tests (*.test.ts) + helpers.ts (typed getSigners)
+│       │   ├── periphery/    # AetherRouter02, WETH9
+│       │   ├── interfaces/   # IAetherERC20, IAetherPair, IAetherFactory, IAetherCallee, IERC20Balance, IWETH
+│       │   ├── libraries/    # Math, UQ112x112, TransferHelper, AetherLibrary (pricing + pair lookup)
+│       │   ├── mocks/        # TEST-ONLY, never deployed: MockERC20 (open mint), AetherLibraryHarness
+│       │   └── (planned)     # tokens/ + farm/ (phase 4)
+│       ├── test/             # mocha/chai tests (<Contract>.test.ts), helpers.ts (typed getSigners),
+│       │                     # fixtures.ts (deployPeriphery: factory+WETH+router+3 tokens, approved)
 │       ├── scripts/          # deploy / seed scripts (phase 5)
 │       ├── deployments/      # per-chain address JSON (phase 5), consumed by web
 │       └── hardhat.config.ts # networks generated from config/chains.ts
@@ -95,6 +98,9 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
 - Functions/vars `camelCase`; constants/immutables `UPPER_SNAKE_CASE`; private/internal state `_leadingUnderscore`.
 - Custom errors over revert strings, named `<Contract>__<Reason>` and declared in the contract that
   throws them: `AetherPair__InsufficientLiquidity`, `AetherFactory__PairExists`, `TransferHelper__TransferFailed`.
+  Version suffixes are dropped from the prefix: `AetherRouter02` throws `AetherRouter__Expired`.
+  Errors thrown by internal library functions (e.g. `AetherLibrary__PairNotFound`) show up in the calling
+  contract's ABI, so tests can use `revertedWithCustomError(router, "AetherLibrary__…")`.
 - Core contracts don't inherit their `IAether*` interface (except `AetherERC20 is IAetherERC20`); the
   interfaces are the external surface used by the periphery and off-chain code. Keep them in sync by hand.
 - `unchecked` only where overflow is impossible (say why in a comment) or where wrapping is intended
@@ -118,7 +124,7 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
 
 - [x] **0 — Monorepo skeleton** (workspaces, tooling, chain config, hardhat networks, CLAUDE.md)
 - [x] **1 — Core AMM**: Factory (CREATE2, `INIT_CODE_PAIR_HASH`), Pair (x·y=k, 0.30% fee, 1/6 protocol fee, TWAP accumulators, flash swaps), LP ERC20 + permit
-- [ ] **2 — Periphery / router**: Router (add/remove liquidity, swaps, multi-hop, deadlines, slippage), library, WETH-style wrapped native
+- [x] **2 — Periphery / router**: AetherLibrary (factory-lookup `pairFor`, pricing), WETH9, AetherRouter02 (add/remove liquidity incl. ETH + permit, 6 swap variants, multi-hop, deadlines, slippage, quote passthroughs)
 - [ ] **3 — Tests**: full unit + integration coverage of core & periphery
 - [ ] **4 — Tokens + faucet + farm**: test ERC20s, rate-limited faucet, MasterChef-style farm
 - [ ] **5 — Deploy + seed**: deploy scripts for all 7 chains, write `deployments/<chain>.json`, seed pools & farms
@@ -138,11 +144,25 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
   `-ignition*`, `-verify`, `chai@4`, `ethers@6`, `typechain`, `@types/mocha`, …) are direct devDeps of
   `@aether/contracts`. Without that, pnpm resolves two copies of the plugin set and the `hre.ethers` type
   augmentation (e.g. `getSigners`) disappears from `tsc`.
-- **`INIT_CODE_PAIR_HASH`** = keccak256 of `AetherPair`'s creation code. It changes whenever the pair's
-  bytecode changes: Solidity source, **comments/formatting** (via the metadata hash), compiler version or
-  settings. After touching `AetherPair.sol`, `AetherERC20.sol` or anything they import, re-read it from
-  the factory and update every hard-coded copy (the periphery library from phase 2).
-  Current value: `0xd65818fd26afb2c3147248d1133d680d763026da13deb4938a4588b22e9a5a0d`.
-- `AetherPair` is 8,133 B of runtime code (EIP-170 limit is 24,576). `AetherFactory` is 9,887 B, because it
-  embeds the pair's creation code.
+- **The periphery never hard-codes `INIT_CODE_PAIR_HASH`.** `AetherLibrary.pairFor` asks the factory
+  (`getPair`) and reverts with `AetherLibrary__PairNotFound` when it gets address(0). The CREATE2 formula
+  lives in `AetherLibrary.pairForCreate2(factory, a, b, initCodeHash)`, which takes the hash as an argument
+  and is for tests and off-chain tooling only. Reason: the hash is keccak256 of `AetherPair`'s creation
+  code, which changes with any edit to the pair's source (comments and formatting too, via the metadata
+  hash), the compiler version or its settings. A stale copy would make the router silently use a wrong
+  address. Gas doesn't matter on testnets. Off-chain code that wants CREATE2 must read
+  `factory.INIT_CODE_PAIR_HASH()` at runtime, never a constant.
+  (Current value, for reference only: `0xd65818fd26afb2c3147248d1133d680d763026da13deb4938a4588b22e9a5a0d`.)
+- **Fee-on-transfer swaps are intentionally not implemented** (no `…SupportingFeeOnTransferTokens` router
+  functions). Our test tokens (phase 4) are standard ERC20s, and those variants work out amounts from
+  balance deltas, which makes the router invariant tests more complicated for no benefit. Revisit only if
+  we list a taxed token.
+- **WETH9 is deployed per chain by phase 5**, with a chain-appropriate name/symbol passed to the constructor
+  (WETH, WPOL, WBNB, WAVAX…). We don't depend on any canonical testnet WETH, whose addresses and
+  behaviour differ across these 7 chains.
+- **Typechain**: incremental `hardhat compile` can leave `typechain-types/` partly written (index files
+  pointing at modules that weren't regenerated). `build` and `typecheck` therefore also run
+  `hardhat typechain`. If types look wrong, run `pnpm contracts exec hardhat clean`.
+- Runtime bytecode sizes (the EIP-170 limit is 24,576 B): `AetherPair` 8,133 · `AetherFactory` 9,887 (embeds the
+  pair's creation code) · `AetherRouter02` 11,340 · `WETH9` 1,944.
 - Known harmless peer warning: a nested WalletConnect dependency wants `zod@3`; the app uses zod 4.

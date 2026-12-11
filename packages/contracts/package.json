@@ -6,10 +6,10 @@
   "main": "config/chains.ts",
   "types": "config/chains.ts",
   "scripts": {
-    "build": "hardhat compile",
+    "build": "hardhat compile && hardhat typechain",
     "compile": "hardhat compile",
     "test": "hardhat test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "hardhat typechain && tsc --noEmit",
     "clean": "hardhat clean",
     "node": "hardhat node"
   },
