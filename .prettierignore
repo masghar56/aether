@@ -5,3 +5,4 @@ packages/contracts/artifacts
 packages/contracts/cache
 packages/contracts/typechain-types
 coverage
+apps/web/src/generated

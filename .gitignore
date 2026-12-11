@@ -18,3 +18,7 @@ packages/contracts/ignition/deployments/chain-31337/
 apps/web/dist/
 *.tsbuildinfo
 gasReporterOutput.json
+
+# local-only deployment artefacts (hardhat node state is ephemeral)
+packages/contracts/deployments/31337.json
+apps/web/src/generated/chain31337.ts

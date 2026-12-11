@@ -13,7 +13,31 @@
     "clean": "hardhat clean",
     "node": "hardhat node",
     "test:gas": "cross-env REPORT_GAS=true hardhat test",
-    "coverage": "hardhat coverage"
+    "coverage": "hardhat coverage",
+    "deploy:local": "cross-env HARDHAT_NETWORK=localhost ts-node --transpile-only scripts/deploy.ts",
+    "seed:local": "cross-env HARDHAT_NETWORK=localhost ts-node --transpile-only scripts/seed-trades.ts",
+    "deploy:sepolia": "cross-env HARDHAT_NETWORK=sepolia ts-node --transpile-only scripts/deploy.ts",
+    "seed:sepolia": "cross-env HARDHAT_NETWORK=sepolia ts-node --transpile-only scripts/seed-trades.ts",
+    "verify:sepolia": "cross-env HARDHAT_NETWORK=sepolia ts-node --transpile-only scripts/verify.ts",
+    "deploy:baseSepolia": "cross-env HARDHAT_NETWORK=baseSepolia ts-node --transpile-only scripts/deploy.ts",
+    "seed:baseSepolia": "cross-env HARDHAT_NETWORK=baseSepolia ts-node --transpile-only scripts/seed-trades.ts",
+    "verify:baseSepolia": "cross-env HARDHAT_NETWORK=baseSepolia ts-node --transpile-only scripts/verify.ts",
+    "deploy:arbitrumSepolia": "cross-env HARDHAT_NETWORK=arbitrumSepolia ts-node --transpile-only scripts/deploy.ts",
+    "seed:arbitrumSepolia": "cross-env HARDHAT_NETWORK=arbitrumSepolia ts-node --transpile-only scripts/seed-trades.ts",
+    "verify:arbitrumSepolia": "cross-env HARDHAT_NETWORK=arbitrumSepolia ts-node --transpile-only scripts/verify.ts",
+    "deploy:optimismSepolia": "cross-env HARDHAT_NETWORK=optimismSepolia ts-node --transpile-only scripts/deploy.ts",
+    "seed:optimismSepolia": "cross-env HARDHAT_NETWORK=optimismSepolia ts-node --transpile-only scripts/seed-trades.ts",
+    "verify:optimismSepolia": "cross-env HARDHAT_NETWORK=optimismSepolia ts-node --transpile-only scripts/verify.ts",
+    "deploy:amoy": "cross-env HARDHAT_NETWORK=polygonAmoy ts-node --transpile-only scripts/deploy.ts",
+    "seed:amoy": "cross-env HARDHAT_NETWORK=polygonAmoy ts-node --transpile-only scripts/seed-trades.ts",
+    "verify:amoy": "cross-env HARDHAT_NETWORK=polygonAmoy ts-node --transpile-only scripts/verify.ts",
+    "deploy:bscTestnet": "cross-env HARDHAT_NETWORK=bscTestnet ts-node --transpile-only scripts/deploy.ts",
+    "seed:bscTestnet": "cross-env HARDHAT_NETWORK=bscTestnet ts-node --transpile-only scripts/seed-trades.ts",
+    "verify:bscTestnet": "cross-env HARDHAT_NETWORK=bscTestnet ts-node --transpile-only scripts/verify.ts",
+    "deploy:fuji": "cross-env HARDHAT_NETWORK=avalancheFuji ts-node --transpile-only scripts/deploy.ts",
+    "seed:fuji": "cross-env HARDHAT_NETWORK=avalancheFuji ts-node --transpile-only scripts/seed-trades.ts",
+    "verify:fuji": "cross-env HARDHAT_NETWORK=avalancheFuji ts-node --transpile-only scripts/verify.ts",
+    "export-abis": "ts-node --transpile-only scripts/export-abis.ts"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-chai-matchers": "^2.1.2",
@@ -40,6 +64,11 @@
   },
   "dependencies": {
     "@openzeppelin/contracts": "^5.6.1",
-    "dotenv": "^18.0.10"
+    "dotenv": "^18.0.10",
+    "zod": "^4.6.7"
+  },
+  "exports": {
+    ".": "./config/chains.ts",
+    "./config/*": "./config/*.ts"
   }
 }

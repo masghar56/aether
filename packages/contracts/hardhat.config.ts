@@ -37,8 +37,34 @@ const config: HardhatUserConfig = {
     hardhat: { chainId: 31337 },
     ...networks,
   },
+  // Explorer verification (scripts/verify.ts). hardhat-verify switches modes on the *shape* of
+  // apiKey: a string selects the Etherscan V2 multichain API; an object selects per-explorer
+  // endpoints. Fuji isn't on Etherscan, so on that network we use the object form, pointing at
+  // Routescan (SnowTrace's backend), which accepts any placeholder key.
   etherscan: {
-    apiKey: process.env.ETHERSCAN_API_KEY ?? "",
+    apiKey:
+      process.env.HARDHAT_NETWORK === "avalancheFuji"
+        ? { avalancheFuji: process.env.SNOWTRACE_API_KEY || "verifyContract" }
+        : (process.env.ETHERSCAN_API_KEY ?? ""),
+    customChains: [
+      {
+        // Not in hardhat-verify 2.1's built-in list.
+        network: "optimismSepolia",
+        chainId: CHAINS.optimismSepolia.id,
+        urls: {
+          apiURL: "https://api.etherscan.io/v2/api",
+          browserURL: CHAINS.optimismSepolia.explorer.url,
+        },
+      },
+      {
+        network: "avalancheFuji",
+        chainId: CHAINS.avalancheFuji.id,
+        urls: {
+          apiURL: `https://api.routescan.io/v2/network/testnet/evm/${CHAINS.avalancheFuji.id}/etherscan`,
+          browserURL: CHAINS.avalancheFuji.explorer.url,
+        },
+      },
+    ],
   },
   sourcify: { enabled: false },
   // `pnpm contracts test:gas` (REPORT_GAS=true) prints a per-method gas table; mocks are excluded.

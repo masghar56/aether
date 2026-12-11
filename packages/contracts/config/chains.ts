@@ -30,6 +30,8 @@ export interface AetherChain {
   readonly nativeCurrency: NativeCurrency;
   /** Brand accent used across the UI (hex). */
   readonly accent: `#${string}`;
+  /** Where to get native gas for this testnet (shown by the deploy script and, later, the UI). */
+  readonly faucets: readonly string[];
 }
 
 const native = (name: string, symbol: string): NativeCurrency => ({ name, symbol, decimals: 18 });
@@ -44,6 +46,7 @@ export const CHAINS = {
     explorer: { name: "Etherscan", url: "https://sepolia.etherscan.io" },
     nativeCurrency: native("Sepolia Ether", "ETH"),
     accent: "#627EEA",
+    faucets: ["https://cloud.google.com/application/web3/faucet/ethereum/sepolia"],
   },
   baseSepolia: {
     key: "baseSepolia",
@@ -54,6 +57,7 @@ export const CHAINS = {
     explorer: { name: "Basescan", url: "https://sepolia.basescan.org" },
     nativeCurrency: native("Sepolia Ether", "ETH"),
     accent: "#0052FF",
+    faucets: ["https://docs.base.org/base-chain/tools/network-faucets"],
   },
   arbitrumSepolia: {
     key: "arbitrumSepolia",
@@ -64,6 +68,7 @@ export const CHAINS = {
     explorer: { name: "Arbiscan", url: "https://sepolia.arbiscan.io" },
     nativeCurrency: native("Sepolia Ether", "ETH"),
     accent: "#28A0F0",
+    faucets: ["https://faucet.quicknode.com/arbitrum/sepolia"],
   },
   optimismSepolia: {
     key: "optimismSepolia",
@@ -74,6 +79,7 @@ export const CHAINS = {
     explorer: { name: "Optimism Etherscan", url: "https://sepolia-optimism.etherscan.io" },
     nativeCurrency: native("Sepolia Ether", "ETH"),
     accent: "#FF0420",
+    faucets: ["https://console.optimism.io/faucet"],
   },
   polygonAmoy: {
     key: "polygonAmoy",
@@ -84,6 +90,7 @@ export const CHAINS = {
     explorer: { name: "PolygonScan", url: "https://amoy.polygonscan.com" },
     nativeCurrency: native("POL", "POL"),
     accent: "#8247E5",
+    faucets: ["https://faucet.polygon.technology"],
   },
   bscTestnet: {
     key: "bscTestnet",
@@ -94,6 +101,7 @@ export const CHAINS = {
     explorer: { name: "BscScan", url: "https://testnet.bscscan.com" },
     nativeCurrency: native("Test BNB", "tBNB"),
     accent: "#F0B90B",
+    faucets: ["https://www.bnbchain.org/en/testnet-faucet"],
   },
   avalancheFuji: {
     key: "avalancheFuji",
@@ -104,6 +112,7 @@ export const CHAINS = {
     explorer: { name: "SnowTrace", url: "https://testnet.snowtrace.io" },
     nativeCurrency: native("Avalanche", "AVAX"),
     accent: "#E84142",
+    faucets: ["https://core.app/tools/testnet-faucet/?subnet=c&token=c"],
   },
 } as const satisfies Record<ChainKey, AetherChain>;
 

@@ -24,3 +24,22 @@ export function at<T>(xs: readonly T[], i: number): T {
   if (x === undefined) throw new Error(`no element at index ${i} (length ${xs.length})`);
   return x;
 }
+
+/** Narrows away undefined, throwing with `what` in the message. */
+export function defined<T>(x: T | undefined, what = "value"): T {
+  if (x === undefined) throw new Error(`expected ${what} to be defined`);
+  return x;
+}
+
+/** Awaits `p` and asserts it rejects with a message matching `re` (typed, unlike chai-as-promised). */
+export async function expectRejection(p: Promise<unknown>, re: RegExp): Promise<void> {
+  let error: unknown;
+  try {
+    await p;
+  } catch (e) {
+    error = e;
+  }
+  if (error === undefined) throw new Error(`expected a rejection matching ${re}, but it resolved`);
+  const message = error instanceof Error ? error.message : String(error);
+  if (!re.test(message)) throw new Error(`rejection "${message}" doesn't match ${re}`);
+}
