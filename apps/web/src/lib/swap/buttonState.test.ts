@@ -35,7 +35,7 @@ describe("swap button: every state has its own label", () => {
       "switchChain",
     ],
     [{ tokenOutSymbol: undefined }, "Select a token", "selectToken"],
-    [{ isWrapPair: true }, "Wrapping isn't a swap: pick another token", "none"],
+    [{ isWrapPair: true }, "Wrapping isn't a swap: open Wrap / Unwrap", "wrap"],
     [{ hasAmount: false }, "Enter an amount", "none"],
     [{ amountValid: false }, "Enter a valid amount", "none"],
     [{ quote: "loading" }, "Finding the best price…", "none"],

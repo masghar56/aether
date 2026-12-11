@@ -76,8 +76,8 @@ describe("app shell", () => {
   });
 
   it("still shows honest placeholders for unbuilt pages", async () => {
-    renderApp("/pools");
-    expect(await screen.findByText("Coming in phase 8")).toBeInTheDocument();
+    renderApp("/farms");
+    expect(await screen.findByText("Coming in phase 9")).toBeInTheDocument();
     expect(screen.getByText(/has no functionality yet/)).toBeInTheDocument();
   });
 
@@ -99,7 +99,6 @@ describe("app shell", () => {
     ]);
     await user.click(within(desktopNav).getByRole("link", { name: "Pools" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Pools" })).toBeInTheDocument();
-    expect(screen.getByText("Coming in phase 8")).toBeInTheDocument();
   });
 
   it("labels the faucet for phase 9b, and /bridge no longer exists", async () => {

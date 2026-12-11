@@ -5,7 +5,15 @@ import type { ImpactTier } from "./math";
  * spinners are for work that is actually in progress (quoting, signing, mining).
  */
 export type SwapAction =
-  "connect" | "switchChain" | "selectToken" | "retryQuote" | "approve" | "review" | "swap" | "none";
+  | "connect"
+  | "switchChain"
+  | "selectToken"
+  | "retryQuote"
+  | "approve"
+  | "review"
+  | "swap"
+  | "wrap"
+  | "none";
 
 export interface SwapButtonState {
   readonly label: string;
@@ -82,7 +90,8 @@ export function getSwapButtonState(i: SwapButtonInput): SwapButtonState {
   }
   if (!i.tokenInSymbol || !i.tokenOutSymbol)
     return s("Select a token", "selectToken", { disabled: false });
-  if (i.isWrapPair) return s("Wrapping isn't a swap: pick another token", "none");
+  if (i.isWrapPair)
+    return s("Wrapping isn't a swap: open Wrap / Unwrap", "wrap", { tone: "ghost" });
   if (!i.hasAmount) return s("Enter an amount", "none");
   if (!i.amountValid) return s("Enter a valid amount", "none");
 

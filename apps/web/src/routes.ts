@@ -30,14 +30,14 @@ export const ROUTES: readonly RouteDef[] = [
     path: "/liquidity",
     label: "Liquidity",
     icon: "liquidity",
-    phase: "8",
+    phase: null, // built in phase 8
     summary: "Add and remove liquidity, with LP share and pool-ratio previews.",
   },
   {
     path: "/pools",
     label: "Pools",
     icon: "pools",
-    phase: "8",
+    phase: null, // built in phase 8
     summary: "Every pool on this chain with reserves, and a detail page per pool.",
   },
   {

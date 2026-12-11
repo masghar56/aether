@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useConfig, useGasPrice, useReadContract } from "wagmi";
 import { Button } from "@/components/ui/Button";
@@ -8,17 +9,18 @@ import { SettingsButton } from "@/components/layout/SettingsButton";
 import { ConnectModal } from "@/components/wallet/ConnectModal";
 import { testTokenAbi } from "@/generated/abis";
 import { useChainDeployment } from "@/hooks/useChainDeployment";
+import { useChainStatus } from "@/hooks/useChainStatus";
 import { usePoolPrices } from "@/hooks/usePoolPrices";
 import { useSwapQuote } from "@/hooks/useSwapQuote";
 import { useSwitchToChain } from "@/hooks/useSwitchToChain";
 import { useTokenBalances } from "@/hooks/useTokenBalances";
 import { useTokenList } from "@/hooks/useTokenList";
-import { chainLabel, getChainMeta } from "@/lib/chainMeta";
+import { getChainMeta } from "@/lib/chainMeta";
 import { cn } from "@/lib/cn";
-import { DEPLOYED_CHAIN_IDS, PREFERRED_DEPLOYED_CHAIN_ID } from "@/lib/deployedChains";
+import { PREFERRED_DEPLOYED_CHAIN_ID } from "@/lib/deployedChains";
 import { formatTokenAmount } from "@/lib/format";
 import { formatAmountForInput, parseAmount, sanitizeAmountInput } from "@/lib/swap/amount";
-import { getSwapButtonState, type ChainStatus } from "@/lib/swap/buttonState";
+import { getSwapButtonState } from "@/lib/swap/buttonState";
 import { estimateSwapGas, heuristicSwapGas, type ApprovalKind } from "@/lib/swap/execute";
 import { impactTier } from "@/lib/swap/math";
 import { maxNativeSpend } from "@/lib/swap/nativeMax";
@@ -37,18 +39,6 @@ import { useSwapExecution } from "./useSwapExecution";
 
 type Side = "in" | "out";
 
-function useChainStatus(): ChainStatus {
-  const { isConnected, chainId } = useAccount();
-  if (!isConnected || chainId === undefined || DEPLOYED_CHAIN_IDS.includes(chainId))
-    return { kind: "ok" };
-  const targetName =
-    PREFERRED_DEPLOYED_CHAIN_ID !== undefined ? chainLabel(PREFERRED_DEPLOYED_CHAIN_ID) : undefined;
-  const meta = getChainMeta(chainId);
-  return meta
-    ? { kind: "undeployed", chainName: meta.name, targetName }
-    : { kind: "wrongChain", targetName };
-}
-
 /** Mounted per chain (keyed by chainId in SwapPage), so a chain change starts from defaults. */
 export function SwapWidget() {
   const config = useConfig();
@@ -57,6 +47,7 @@ export function SwapWidget() {
   const prices = usePoolPrices();
   const { address, isConnected } = useAccount();
   const chainStatus = useChainStatus();
+  const navigate = useNavigate();
   const { switchTo } = useSwitchToChain();
   const settings = useSwapSettings();
   const { data: gasPrice } = useGasPrice({
@@ -306,6 +297,12 @@ export function SwapWidget() {
         return setReviewOpen(true);
       case "swap":
         return void doSwap();
+      case "wrap": {
+        const dir = tokenIn?.kind === "native" ? "wrap" : "unwrap";
+        const q = new URLSearchParams({ dir });
+        if (mode === "exactIn" && typed) q.set("amount", typed);
+        return void navigate(`/wrap?${q.toString()}`);
+      }
       case "none":
         return;
     }

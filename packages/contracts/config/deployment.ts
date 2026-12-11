@@ -85,6 +85,12 @@ export const deploymentSchema = z.object({
      */
     farmStartBlock: uintStringSchema,
     farmBudget: uintStringSchema,
+    /**
+     * The block time rewardPerBlock was derived from (config/deploy.ts), in ms. On Arbitrum it's
+     * the L1 cadence (block.number there follows L1). The frontend's APR uses it. Optional: files
+     * written before phase 8 don't have it.
+     */
+    rewardBlockTimeMs: z.number().int().positive().optional(),
   }),
   tokens: z.array(deployedTokenSchema).min(1),
   pairs: z.array(deployedPairSchema),

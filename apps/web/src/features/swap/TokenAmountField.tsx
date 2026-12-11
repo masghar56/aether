@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TokenIcon } from "@/components/ui/TokenIcon";
+import { cn } from "@/lib/cn";
 import { formatTokenAmount } from "@/lib/format";
 import type { SwapToken } from "@/lib/swap/tokens";
 
@@ -18,15 +19,29 @@ export interface TokenAmountFieldProps {
   computing?: boolean;
   disabled?: boolean;
   note?: ReactNode;
+  /** This side is derived from the other (liquidity): styled as the follower. */
+  follower?: boolean;
 }
 
 export function TokenAmountField(p: TokenAmountFieldProps) {
   const id = useId();
   return (
-    <div className="rounded-2xl border border-line bg-bg-raised/50 p-4 transition-colors focus-within:border-primary/40">
-      <label htmlFor={id} className="text-xs font-medium text-ink-muted">
-        {p.label}
-      </label>
+    <div
+      className={cn(
+        "rounded-2xl border bg-bg-raised/50 p-4 transition-colors focus-within:border-primary/40",
+        p.follower ? "border-dashed border-line-strong" : "border-line",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-xs font-medium text-ink-muted">
+          {p.label}
+        </label>
+        {p.follower && (
+          <span className="rounded-md bg-secondary-soft px-1.5 py-0.5 text-[0.65rem] font-medium tracking-wide text-secondary uppercase">
+            Matched to pool ratio
+          </span>
+        )}
+      </div>
       <div className="mt-2 flex items-center gap-3">
         {p.computing && !p.value ? (
           <Skeleton className="h-9 flex-1" />
@@ -39,7 +54,10 @@ export function TokenAmountField(p: TokenAmountFieldProps) {
             disabled={p.disabled}
             value={p.value}
             onChange={(e) => p.onChange(e.target.value)}
-            className="num min-w-0 flex-1 bg-transparent text-3xl text-ink outline-none placeholder:text-ink-subtle disabled:cursor-not-allowed"
+            className={cn(
+              "num min-w-0 flex-1 bg-transparent text-3xl outline-none placeholder:text-ink-subtle disabled:cursor-not-allowed",
+              p.follower ? "text-ink-muted" : "text-ink",
+            )}
           />
         )}
         <button

@@ -39,6 +39,18 @@ const MESSAGES: Record<string, string> = {
   ERC20InsufficientAllowance: "The router isn't approved to spend this amount yet.",
   WETH9__InsufficientBalance: "Not enough wrapped balance for this amount.",
   WETH9__InsufficientAllowance: "The router isn't approved to spend this amount yet.",
+  WETH9__NativeTransferFailed: "Sending the unwrapped native currency to your address failed.",
+  // Liquidity (phase 8)
+  AetherRouter__InsufficientAAmount:
+    "The pool ratio moved beyond your slippage tolerance (first token). Nothing was deposited or withdrawn.",
+  AetherRouter__InsufficientBAmount:
+    "The pool ratio moved beyond your slippage tolerance (second token). Nothing was deposited or withdrawn.",
+  AetherPair__InsufficientLiquidityMinted: "This deposit is too small to mint any LP tokens.",
+  AetherPair__InsufficientLiquidityBurned: "This amount of LP is too small to withdraw anything.",
+  AetherERC20__InvalidSignature: "The LP permit signature isn't valid for this pool and account.",
+  AetherERC20__PermitExpired: "The LP permit signature expired. Sign again.",
+  AetherERC20__InsufficientAllowance: "The router isn't approved to move these LP tokens yet.",
+  AetherERC20__InsufficientBalance: "You don't hold that many LP tokens.",
 };
 
 /** One readable sentence for any swap/approve/quote failure. */

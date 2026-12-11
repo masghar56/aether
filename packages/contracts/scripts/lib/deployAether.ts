@@ -593,6 +593,7 @@ export async function deployAether(
     rewardPerBlock: RPB.toString(),
     farmStartBlock: "0",
     farmBudget: BUDGET.toString(),
+    rewardBlockTimeMs: cfg.rewardBlockTimeMs,
   };
   st.gitCommit ??= gitCommit();
   st.deployedAt ??= new Date().toISOString();

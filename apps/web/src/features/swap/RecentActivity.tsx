@@ -52,9 +52,11 @@ export function RecentActivity({ chainId }: { chainId: number }) {
         Recent activity
       </h2>
       {!address ? (
-        <p className="mt-3 text-sm text-ink-muted">Connect a wallet to see your swaps here.</p>
+        <p className="mt-3 text-sm text-ink-muted">
+          Connect a wallet to see your transactions here.
+        </p>
       ) : entries.length === 0 ? (
-        <p className="mt-3 text-sm text-ink-muted">No swaps yet on {chainLabel(chainId)}.</p>
+        <p className="mt-3 text-sm text-ink-muted">No transactions yet on {chainLabel(chainId)}.</p>
       ) : (
         <ul className="mt-3 flex flex-col divide-y divide-line">
           {entries.slice(0, 10).map((e) => {

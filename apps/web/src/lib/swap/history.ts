@@ -3,10 +3,20 @@ import { readJson, writeJson } from "@/lib/safeStorage";
 
 export type ActivityStatus = "pending" | "confirmed" | "failed";
 
+export const ACTIVITY_KINDS = [
+  "swap",
+  "approve",
+  "addLiquidity",
+  "removeLiquidity",
+  "wrap",
+  "unwrap",
+] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+
 export interface ActivityEntry {
   readonly hash: Hash;
   readonly chainId: number;
-  readonly kind: "swap" | "approve";
+  readonly kind: ActivityKind;
   /** e.g. "Swap 100 USDC for 99.6 USDT" */
   readonly summary: string;
   readonly status: ActivityStatus;
@@ -27,7 +37,8 @@ function isEntry(x: unknown): x is ActivityEntry {
     typeof o.hash === "string" &&
     /^0x[0-9a-fA-F]{64}$/.test(o.hash) &&
     typeof o.chainId === "number" &&
-    (o.kind === "swap" || o.kind === "approve") &&
+    typeof o.kind === "string" &&
+    (ACTIVITY_KINDS as readonly string[]).includes(o.kind) &&
     typeof o.summary === "string" &&
     (o.status === "pending" || o.status === "confirmed" || o.status === "failed") &&
     typeof o.createdAt === "number"
