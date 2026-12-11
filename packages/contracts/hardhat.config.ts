@@ -26,7 +26,7 @@ const networks = Object.fromEntries(
 
 const config: HardhatUserConfig = {
   solidity: {
-    version: "0.8.28",
+    version: "0.8.24",
     settings: {
       optimizer: { enabled: true, runs: 200 },
       evmVersion: "paris", // widest compatibility across all 7 testnets

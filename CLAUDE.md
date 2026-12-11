@@ -13,15 +13,17 @@ Uniswap-V2-style AMM DEX deployed to 7 EVM testnets, with a React front-end.
   explorer URLs anywhere else; import from there.
 - Secrets come from the root `.env` (see `.env.example`). Never commit `.env`.
 - TypeScript is `strict` (+ `noUncheckedIndexedAccess`) everywhere. No `any` without a comment saying why.
+- Solidity is pinned to exactly `0.8.24` (`pragma solidity 0.8.24;`), and every `.sol` file goes through
+  Prettier before its bytecode hashes are recorded (see the `INIT_CODE_PAIR_HASH` gotcha).
 
 ## Stack
 
-| Area      | Choice                                                                                                                                                      |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo  | pnpm 10 workspaces, Node ≥ 20                                                                                                                               |
-| Contracts | Hardhat 2 (`hardhat@hh2`) + `@nomicfoundation/hardhat-toolbox` (ethers v6, chai, typechain), Solidity 0.8.28 (evm `paris`), OpenZeppelin 5, dotenv          |
-| Web       | Vite 8, React 18, TypeScript, wagmi **v2** + viem 2, TanStack Query 5, Tailwind v4 (`@tailwindcss/vite`), framer-motion, lightweight-charts, zustand, zod 4 |
-| Quality   | TypeScript 5.9 strict, ESLint 9 flat config (typescript-eslint strict, react-hooks), Prettier 3 (+ solidity plugin)                                         |
+| Area      | Choice                                                                                                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo  | pnpm 10 workspaces, Node ≥ 20                                                                                                                                          |
+| Contracts | Hardhat 2 (`hardhat@hh2`) + `@nomicfoundation/hardhat-toolbox` (ethers v6, chai, typechain), Solidity 0.8.24 (optimizer 200 runs, evm `paris`), OpenZeppelin 5, dotenv |
+| Web       | Vite 8, React 18, TypeScript, wagmi **v2** + viem 2, TanStack Query 5, Tailwind v4 (`@tailwindcss/vite`), framer-motion, lightweight-charts, zustand, zod 4            |
+| Quality   | TypeScript 5.9 strict, ESLint 9 flat config (typescript-eslint strict, react-hooks), Prettier 3 (+ solidity plugin)                                                    |
 
 Version pins worth knowing: wagmi is pinned to v2 (v3 exists); TypeScript is held at 5.9 because
 typescript-eslint doesn't support TS 7 yet; Hardhat is the v2 line (v3 has a different config/plugin model).
@@ -51,8 +53,12 @@ pnpm contracts exec hardhat run scripts/deploy.ts --network baseSepolia
 ├── packages/
 │   └── contracts/            # @aether/contracts
 │       ├── config/chains.ts  # typed registry of the 7 testnets (single source of truth)
-│       ├── contracts/        # Solidity sources        (core/, periphery/, tokens/, farm/ — from phase 1+)
-│       ├── test/             # mocha/chai tests (*.test.ts)
+│       ├── contracts/        # Solidity sources
+│       │   ├── core/         # AetherERC20 (LP token + permit), AetherPair, AetherFactory
+│       │   ├── interfaces/   # IAetherERC20, IAetherPair, IAetherFactory, IAetherCallee, IERC20Balance
+│       │   ├── libraries/    # Math (min, sqrt), UQ112x112, TransferHelper
+│       │   └── (planned)     # periphery/ (phase 2), tokens/ + farm/ (phase 4)
+│       ├── test/             # mocha/chai tests (*.test.ts) + helpers.ts (typed getSigners)
 │       ├── scripts/          # deploy / seed scripts (phase 5)
 │       ├── deployments/      # per-chain address JSON (phase 5), consumed by web
 │       └── hardhat.config.ts # networks generated from config/chains.ts
@@ -87,7 +93,12 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
 - Contracts/interfaces/libraries: `PascalCase`, prefixed with `Aether` for protocol contracts
   (`AetherFactory`, `AetherPair`, `AetherRouter`); interfaces `IAether*`; one contract per file, file name = contract name.
 - Functions/vars `camelCase`; constants/immutables `UPPER_SNAKE_CASE`; private/internal state `_leadingUnderscore`.
-- Custom errors over revert strings: `error Aether__InsufficientLiquidity();` (`Contract__Reason`).
+- Custom errors over revert strings, named `<Contract>__<Reason>` and declared in the contract that
+  throws them: `AetherPair__InsufficientLiquidity`, `AetherFactory__PairExists`, `TransferHelper__TransferFailed`.
+- Core contracts don't inherit their `IAether*` interface (except `AetherERC20 is IAetherERC20`); the
+  interfaces are the external surface used by the periphery and off-chain code. Keep them in sync by hand.
+- `unchecked` only where overflow is impossible (say why in a comment) or where wrapping is intended
+  (the TWAP accumulators).
 - Events in past tense / noun form: `Swap`, `Mint`, `Burn`, `PairCreated`.
 - NatSpec on every external/public function.
 
@@ -106,7 +117,7 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
 ## Roadmap
 
 - [x] **0 — Monorepo skeleton** (workspaces, tooling, chain config, hardhat networks, CLAUDE.md)
-- [ ] **1 — Core AMM**: Factory, Pair (constant-product, LP ERC20, fees, TWAP accumulators)
+- [x] **1 — Core AMM**: Factory (CREATE2, `INIT_CODE_PAIR_HASH`), Pair (x·y=k, 0.30% fee, 1/6 protocol fee, TWAP accumulators, flash swaps), LP ERC20 + permit
 - [ ] **2 — Periphery / router**: Router (add/remove liquidity, swaps, multi-hop, deadlines, slippage), library, WETH-style wrapped native
 - [ ] **3 — Tests**: full unit + integration coverage of core & periphery
 - [ ] **4 — Tokens + faucet + farm**: test ERC20s, rate-limited faucet, MasterChef-style farm
@@ -123,7 +134,15 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
 
 - pnpm 10 blocks dependency build scripts by default; allowed ones are listed in `onlyBuiltDependencies`
   in `pnpm-workspace.yaml`.
-- Hardhat toolbox peers (`chai@4`, `ethers@6`, `typechain`, `@types/mocha`…) are listed explicitly in
-  `@aether/contracts` devDeps so `tsc` can resolve them.
+- **All** Hardhat toolbox peers (`@nomicfoundation/hardhat-ethers`, `-chai-matchers`, `-network-helpers`,
+  `-ignition*`, `-verify`, `chai@4`, `ethers@6`, `typechain`, `@types/mocha`, …) are direct devDeps of
+  `@aether/contracts`. Without that, pnpm resolves two copies of the plugin set and the `hre.ethers` type
+  augmentation (e.g. `getSigners`) disappears from `tsc`.
+- **`INIT_CODE_PAIR_HASH`** = keccak256 of `AetherPair`'s creation code. It changes whenever the pair's
+  bytecode changes: Solidity source, **comments/formatting** (via the metadata hash), compiler version or
+  settings. After touching `AetherPair.sol`, `AetherERC20.sol` or anything they import, re-read it from
+  the factory and update every hard-coded copy (the periphery library from phase 2).
+  Current value: `0xd65818fd26afb2c3147248d1133d680d763026da13deb4938a4588b22e9a5a0d`.
+- `AetherPair` is 8,133 B of runtime code (EIP-170 limit is 24,576). `AetherFactory` is 9,887 B, because it
+  embeds the pair's creation code.
 - Known harmless peer warning: a nested WalletConnect dependency wants `zod@3`; the app uses zod 4.
-- `packages/contracts/contracts/` is empty until phase 1, so `hardhat compile` reports "Nothing to compile".
