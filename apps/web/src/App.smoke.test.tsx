@@ -67,14 +67,21 @@ function renderApp(path = "/") {
 }
 
 describe("app shell", () => {
-  it("redirects / to /swap and renders an honest placeholder", async () => {
+  it("redirects / to /swap and renders the swap panel", async () => {
     renderApp("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Swap" })).toBeInTheDocument();
-    expect(screen.getByText("Coming in phase 7")).toBeInTheDocument();
+    // The mocked deployment has no tokens, so nothing is preselected.
+    expect(screen.getByRole("button", { name: "Select a token" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Recent activity" })).toBeInTheDocument();
+  });
+
+  it("still shows honest placeholders for unbuilt pages", async () => {
+    renderApp("/pools");
+    expect(await screen.findByText("Coming in phase 8")).toBeInTheDocument();
     expect(screen.getByText(/has no functionality yet/)).toBeInTheDocument();
   });
 
-  it("has a tab for each of the 9 pages and navigates between them", async () => {
+  it("has a tab for each of the 8 pages and navigates between them", async () => {
     const user = userEvent.setup();
     renderApp("/swap");
     const [desktopNav] = await screen.findAllByRole("navigation", { name: "Primary" });
@@ -88,7 +95,6 @@ describe("app shell", () => {
       "Farms",
       "Portfolio",
       "Faucet",
-      "Bridge",
       "Analytics",
     ]);
     await user.click(within(desktopNav).getByRole("link", { name: "Pools" }));
@@ -96,13 +102,13 @@ describe("app shell", () => {
     expect(screen.getByText("Coming in phase 8")).toBeInTheDocument();
   });
 
-  it("shows unscheduled pages as such, and a 404 for unknown paths", async () => {
-    renderApp("/bridge");
-    expect(await screen.findByText("Not scheduled yet")).toBeInTheDocument();
+  it("labels the faucet for phase 9b, and /bridge no longer exists", async () => {
+    renderApp("/faucet");
+    expect(await screen.findByText("Coming in phase 9b")).toBeInTheDocument();
   });
 
-  it("renders a not-found page inside the shell", async () => {
-    renderApp("/nope");
+  it("renders a not-found page inside the shell (including the removed /bridge)", async () => {
+    renderApp("/bridge");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
   });
 

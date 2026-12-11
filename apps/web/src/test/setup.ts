@@ -5,7 +5,7 @@ import { cleanup } from "@testing-library/react";
 afterEach(() => cleanup());
 
 // jsdom lacks matchMedia; framer-motion's reducedMotion="user" reads it.
-if (!window.matchMedia) {
+if (typeof window !== "undefined" && !window.matchMedia) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: false,
     media: query,

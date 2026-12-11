@@ -130,6 +130,12 @@ export const CHAINS = {
 export const CHAIN_LIST: readonly AetherChain[] = Object.values(CHAINS);
 
 /**
+ * Multicall3 at its canonical CREATE2 address. Verified to have code on all 7 testnets above
+ * (eth_getCode, 2026-12). Not present on a fresh `hardhat node`.
+ */
+export const MULTICALL3_ADDRESS = "0xcA11bde05977b3631167028862bE2a173976CA11";
+
+/**
  * The local `hardhat node` (chain 31337). Not one of the 7 supported testnets, so it isn't in
  * CHAINS/CHAIN_LIST; the web app only offers it when a local deployment was exported
  * (`export-abis --local`).

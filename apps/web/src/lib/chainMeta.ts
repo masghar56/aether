@@ -2,7 +2,12 @@
  * UI metadata for every chain the app could know about: the 7 testnets from chains.ts plus the
  * local hardhat node. Pure: doesn't look at which chains are deployed (see deployedChains.ts).
  */
-import { CHAIN_LIST, LOCAL_CHAIN, type AetherChain } from "@aether/contracts/config/chains";
+import {
+  CHAIN_LIST,
+  LOCAL_CHAIN,
+  MULTICALL3_ADDRESS,
+  type AetherChain,
+} from "@aether/contracts/config/chains";
 
 export interface ChainMeta {
   readonly id: number;
@@ -18,6 +23,8 @@ export interface ChainMeta {
   readonly explorer: { readonly name: string; readonly url: string } | undefined;
   readonly faucets: readonly string[];
   readonly isLocal: boolean;
+  /** Multicall3, when the chain has one (all public testnets; not a fresh hardhat node). */
+  readonly multicall3: `0x${string}` | undefined;
 }
 
 function fromAetherChain(c: AetherChain): ChainMeta {
@@ -30,6 +37,7 @@ function fromAetherChain(c: AetherChain): ChainMeta {
     explorer: c.explorer,
     faucets: c.faucets,
     isLocal: false,
+    multicall3: MULTICALL3_ADDRESS,
   };
 }
 
@@ -42,6 +50,7 @@ const LOCAL_META: ChainMeta = {
   explorer: undefined,
   faucets: [],
   isLocal: true,
+  multicall3: undefined,
 };
 
 /** Display order: the testnets as listed in chains.ts, then local. */
@@ -62,6 +71,11 @@ export function chainLabel(id: number): string {
 export function explorerAddressUrl(chainId: number, address: string): string | undefined {
   const explorer = getChainMeta(chainId)?.explorer;
   return explorer ? `${explorer.url}/address/${address}` : undefined;
+}
+
+export function explorerTxUrl(chainId: number, hash: string): string | undefined {
+  const explorer = getChainMeta(chainId)?.explorer;
+  return explorer ? `${explorer.url}/tx/${hash}` : undefined;
 }
 
 /** Sepolia is the preferred home chain; otherwise the first deployed chain in display order. */

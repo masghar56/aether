@@ -2,7 +2,6 @@ import { createBrowserRouter, Navigate, type RouteObject } from "react-router";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { RootErrorPage } from "@/components/RootErrorPage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
-import BridgePage from "@/pages/BridgePage";
 import FarmsPage from "@/pages/FarmsPage";
 import FaucetPage from "@/pages/FaucetPage";
 import LimitPage from "@/pages/LimitPage";
@@ -27,7 +26,6 @@ export const routeObjects: RouteObject[] = [
       { path: "farms", element: <FarmsPage /> },
       { path: "portfolio", element: <PortfolioPage /> },
       { path: "faucet", element: <FaucetPage /> },
-      { path: "bridge", element: <BridgePage /> },
       { path: "analytics", element: <AnalyticsPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

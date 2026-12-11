@@ -7,6 +7,8 @@ export interface Toast {
   readonly tone: ToastTone;
   readonly title: string;
   readonly description?: string;
+  /** Optional link, e.g. a transaction on the block explorer. */
+  readonly link?: { readonly href: string; readonly label: string };
   /** Auto-dismiss delay; null keeps it until dismissed (e.g. a pending transaction). */
   readonly durationMs: number | null;
 }

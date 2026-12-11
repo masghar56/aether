@@ -8,14 +8,16 @@ import { getRoute } from "@/routes";
  */
 export function ComingSoon({ path }: { path: string }) {
   const route = getRoute(path);
-  const badge = route.phase === null ? "Not scheduled yet" : `Coming in phase ${route.phase}`;
+  const badge = route.phase === null ? null : `Coming in phase ${route.phase}`;
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-display text-3xl font-semibold tracking-wide">{route.label}</h1>
-        <span className="rounded-full border border-secondary/40 bg-secondary-soft px-2.5 py-0.5 text-xs font-medium text-secondary">
-          {badge}
-        </span>
+        {badge && (
+          <span className="rounded-full border border-secondary/40 bg-secondary-soft px-2.5 py-0.5 text-xs font-medium text-secondary">
+            {badge}
+          </span>
+        )}
       </div>
       <Panel aria-label={`${route.label} placeholder`}>
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line-strong px-6 py-14 text-center">

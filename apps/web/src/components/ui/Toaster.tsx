@@ -33,6 +33,16 @@ function ToastCard({ t }: { t: Toast }) {
         {t.description && (
           <p className="mt-0.5 text-sm break-words text-ink-muted">{t.description}</p>
         )}
+        {t.link && (
+          <a
+            href={t.link.href}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary hover:text-primary-strong"
+          >
+            {t.link.label} <Icon name="external" size={13} />
+          </a>
+        )}
       </div>
       <button
         type="button"

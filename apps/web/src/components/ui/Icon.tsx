@@ -24,7 +24,6 @@ const PATHS = {
   portfolio: "M3 8h18v12H3zM8 8V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3M3 13h18",
   faucet:
     "M12 3v4M8 7h8l-1 5H9zM10 12v2a2 2 0 0 0 4 0v-2M12 18c-1 1.5-1.5 2.3-1.5 3a1.5 1.5 0 0 0 3 0c0-.7-.5-1.5-1.5-3z",
-  bridge: "M2 17h20M5 17V11M19 17v-6M2 11c4-5 16-5 20 0M9 17v-4M15 17v-4",
   analytics: "M4 20V10M10 20V4M16 20v-7M22 20H2",
 } as const;
 

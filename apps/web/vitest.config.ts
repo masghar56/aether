@@ -8,6 +8,7 @@ export default mergeConfig(
       environment: "jsdom",
       setupFiles: ["./src/test/setup.ts"],
       include: ["src/**/*.test.{ts,tsx}"],
+      exclude: ["src/**/*.integration.test.{ts,tsx}", "**/node_modules/**"],
       css: false,
       restoreMocks: true,
     },

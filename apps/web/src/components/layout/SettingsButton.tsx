@@ -1,25 +1,35 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
+import { SwapSettingsForm } from "@/features/swap/SwapSettingsForm";
+import { cn } from "@/lib/cn";
+import { useSwapSettings } from "@/stores/swapSettingsStore";
 
-/** Settings entry point. The settings themselves (slippage, deadline) arrive with Swap, phase 7. */
-export function SettingsButton() {
+/** Trade settings (slippage, deadline, expert mode), reachable from the rail and the swap panel. */
+export function SettingsButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
+  const expert = useSwapSettings((s) => s.expertMode);
   return (
     <>
       <button
         type="button"
-        aria-label="Settings"
+        aria-label={expert ? "Settings (expert mode on)" : "Settings"}
         onClick={() => setOpen(true)}
-        className="flex size-10 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-panel-hover hover:text-ink"
+        className={cn(
+          "relative flex size-10 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-panel-hover hover:text-ink",
+          className,
+        )}
       >
         <Icon name="settings" />
+        {expert && (
+          <span
+            aria-hidden="true"
+            className="absolute top-2 right-2 size-2 rounded-full bg-negative"
+          />
+        )}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Settings">
-        <p className="rounded-xl border border-dashed border-line-strong p-4 text-sm text-ink-muted">
-          Slippage tolerance and transaction deadline arrive with Swap in phase 7. Nothing to
-          configure yet.
-        </p>
+        <SwapSettingsForm />
       </Modal>
     </>
   );

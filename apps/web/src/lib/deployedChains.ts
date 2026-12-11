@@ -24,6 +24,10 @@ export function toViemChain(meta: ChainMeta): Chain {
     blockExplorers: meta.explorer
       ? { default: { name: meta.explorer.name, url: meta.explorer.url } }
       : undefined,
+    // With Multicall3, wagmi's readContracts batches reads into one eth_call. Without it (local
+    // node) readContracts falls back to individual calls, which the http transport batches into
+    // one JSON-RPC request.
+    contracts: meta.multicall3 ? { multicall3: { address: meta.multicall3 } } : undefined,
     testnet: true,
   });
 }

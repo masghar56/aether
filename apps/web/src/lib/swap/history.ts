@@ -1,0 +1,63 @@
+import type { Hash } from "viem";
+import { readJson, writeJson } from "@/lib/safeStorage";
+
+export type ActivityStatus = "pending" | "confirmed" | "failed";
+
+export interface ActivityEntry {
+  readonly hash: Hash;
+  readonly chainId: number;
+  readonly kind: "swap" | "approve";
+  /** e.g. "Swap 100 USDC for 99.6 USDT" */
+  readonly summary: string;
+  readonly status: ActivityStatus;
+  /** ms since epoch */
+  readonly createdAt: number;
+}
+
+export const MAX_ACTIVITY = 50;
+
+export function activityKey(chainId: number, account: string): string {
+  return `aether.activity.${chainId}.${account.toLowerCase()}`;
+}
+
+function isEntry(x: unknown): x is ActivityEntry {
+  if (!x || typeof x !== "object") return false;
+  const o = x as Record<string, unknown>;
+  return (
+    typeof o.hash === "string" &&
+    /^0x[0-9a-fA-F]{64}$/.test(o.hash) &&
+    typeof o.chainId === "number" &&
+    (o.kind === "swap" || o.kind === "approve") &&
+    typeof o.summary === "string" &&
+    (o.status === "pending" || o.status === "confirmed" || o.status === "failed") &&
+    typeof o.createdAt === "number"
+  );
+}
+
+/** Reads the list; anything malformed in storage is dropped rather than trusted. */
+export function loadActivity(chainId: number, account: string): ActivityEntry[] {
+  return (
+    readJson(activityKey(chainId, account), (raw) =>
+      Array.isArray(raw) ? raw.filter(isEntry) : undefined,
+    ) ?? []
+  );
+}
+
+/** Inserts or updates (by hash), newest first, capped at MAX_ACTIVITY; returns the new list. */
+export function upsertActivity(
+  list: readonly ActivityEntry[],
+  entry: ActivityEntry,
+): ActivityEntry[] {
+  const rest = list.filter((e) => e.hash !== entry.hash);
+  const existing = list.find((e) => e.hash === entry.hash);
+  const merged = existing ? { ...existing, ...entry, createdAt: existing.createdAt } : entry;
+  return [merged, ...rest].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_ACTIVITY);
+}
+
+export function saveActivity(
+  chainId: number,
+  account: string,
+  list: readonly ActivityEntry[],
+): void {
+  writeJson(activityKey(chainId, account), list);
+}

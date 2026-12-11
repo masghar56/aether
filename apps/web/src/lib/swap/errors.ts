@@ -1,0 +1,75 @@
+import { isUserRejection } from "@/lib/walletErrors";
+
+/** Finds a decoded custom-error name anywhere in a viem error's cause chain. */
+export function revertErrorName(error: unknown): string | undefined {
+  let e: unknown = error;
+  for (let depth = 0; depth < 8 && e && typeof e === "object"; depth++) {
+    const o = e as { data?: { errorName?: unknown }; cause?: unknown };
+    if (typeof o.data?.errorName === "string") return o.data.errorName;
+    e = o.cause;
+  }
+  return undefined;
+}
+
+/** Our custom errors (and the OZ/WETH ones a swap can hit) as plain sentences. */
+const MESSAGES: Record<string, string> = {
+  AetherRouter__Expired:
+    "The deadline passed before the transaction was mined. Try again, or allow more time in settings.",
+  AetherRouter__InsufficientOutputAmount:
+    "The price moved beyond your slippage tolerance, so you'd receive less than your minimum. Nothing was swapped.",
+  AetherRouter__ExcessiveInputAmount:
+    "The price moved beyond your slippage tolerance, so this would cost more than your maximum. Nothing was swapped.",
+  AetherRouter__InvalidPath: "This route isn't valid for this swap.",
+  AetherLibrary__InvalidPath: "This route isn't valid for this swap.",
+  AetherLibrary__PairNotFound: "A pool on this route doesn't exist.",
+  AetherLibrary__InsufficientLiquidity: "The pool doesn't have enough liquidity for this amount.",
+  AetherLibrary__InsufficientAmount: "The amount is too small to trade.",
+  AetherLibrary__IdenticalAddresses: "You can't swap a token for itself.",
+  AetherLibrary__ZeroAddress: "A token on this route has an invalid address.",
+  AetherPair__InsufficientLiquidity: "The pool doesn't have enough liquidity for this amount.",
+  AetherPair__InsufficientOutputAmount: "The amount is too small: it would produce nothing.",
+  AetherPair__InsufficientInputAmount: "The amount is too small to trade.",
+  AetherPair__K: "The pool rejected the trade because its balances didn't add up.",
+  AetherPair__Locked: "The pool is busy with another operation. Try again.",
+  TransferHelper__TransferFromFailed:
+    "The router couldn't take your tokens. Check your balance and the approval.",
+  TransferHelper__TransferFailed: "A token transfer on this route failed.",
+  TransferHelper__NativeTransferFailed: "Sending the native currency to your address failed.",
+  ERC20InsufficientBalance: "Your token balance is too low for this amount.",
+  ERC20InsufficientAllowance: "The router isn't approved to spend this amount yet.",
+  WETH9__InsufficientBalance: "Not enough wrapped balance for this amount.",
+  WETH9__InsufficientAllowance: "The router isn't approved to spend this amount yet.",
+};
+
+/** One readable sentence for any swap/approve/quote failure. */
+export function describeSwapError(error: unknown): string {
+  if (isUserRejection(error)) return "You rejected the request in your wallet.";
+  const name = revertErrorName(error);
+  if (name) return MESSAGES[name] ?? `The transaction would revert (${name}).`;
+  if (error && typeof error === "object") {
+    const o = error as { shortMessage?: unknown; message?: unknown };
+    if (typeof o.shortMessage === "string") return o.shortMessage;
+    if (typeof o.message === "string") return o.message.split("\n")[0] ?? "Unknown error.";
+  }
+  return "Something went wrong.";
+}
+
+export type QuoteFailure = "noRoute" | "insufficientLiquidity" | "tooSmall" | "error";
+
+/** Why no candidate path could be quoted, from their revert reasons (worst news last). */
+export function classifyQuoteFailures(errors: readonly unknown[]): QuoteFailure {
+  const names = errors.map(revertErrorName);
+  if (
+    names.some(
+      (n) =>
+        n === "AetherLibrary__InsufficientLiquidity" || n === "AetherPair__InsufficientLiquidity",
+    )
+  ) {
+    return "insufficientLiquidity";
+  }
+  if (names.some((n) => n === "AetherLibrary__InsufficientAmount")) return "tooSmall";
+  if (names.length > 0 && names.every((n) => n === "AetherLibrary__PairNotFound")) return "noRoute";
+  // Reverts we don't recognise vs RPC errors: an undecodable failure is an RPC problem.
+  if (names.every((n) => n !== undefined)) return "noRoute";
+  return "error";
+}

@@ -35,6 +35,8 @@ const config: HardhatUserConfig = {
   defaultNetwork: "hardhat",
   networks: {
     hardhat: { chainId: 31337 },
+    // `hardhat node`. LOCALHOST_RPC_URL lets the web integration tests use their own node/port.
+    localhost: { url: process.env.LOCALHOST_RPC_URL || "http://127.0.0.1:8545" },
     ...networks,
   },
   // Explorer verification (scripts/verify.ts). hardhat-verify switches modes on the *shape* of
