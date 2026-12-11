@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect } from "chai";
+import { parseEther } from "ethers";
 import hre, { ethers } from "hardhat";
 import { setBalance } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { assertDeploymentInvariants, deployAether } from "../scripts/lib/deployAether";
@@ -17,6 +18,9 @@ import {
   CHAIN_DEPLOY,
   farmBudget,
   getChainDeployConfig,
+  IMPACT_WARN_PCT,
+  pairLabel,
+  priceMovePct,
   LOCAL_CHAIN_ID,
   PAIRS,
   rewardPerBlock,
@@ -61,11 +65,36 @@ describe("Deploy pipeline", function () {
         PAIRS.find((p) => p.base === "WBTC"),
         "WBTC pair",
       );
-      // $500k per side: 500 000 / 95 000 WBTC = 5.26315789 WBTC (8 dec, floored)
-      expect(seedAmounts(wbtcUsdc, dec, cfg)).to.deep.equal([526_315_789n, 500_000n * 10n ** 6n]);
+      // $1M per side: 1 000 000 / 95 000 WBTC = 10.52631578 WBTC (8 dec, floored)
+      expect(seedAmounts(wbtcUsdc, dec, cfg)).to.deep.equal([
+        1_052_631_578n,
+        1_000_000n * 10n ** 6n,
+      ]);
       const wethUsdc = at(PAIRS, 0);
-      // 0.05 ETH × $3000 = $150 per side
-      expect(seedAmounts(wethUsdc, dec, cfg)).to.deep.equal([5n * 10n ** 16n, 150n * 10n ** 6n]);
+      // 0.02 ETH × $3000 = $60 per side: shallow, but the same $3000 price
+      expect(seedAmounts(wethUsdc, dec, cfg)).to.deep.equal([2n * 10n ** 16n, 60n * 10n ** 6n]);
+    });
+
+    it("keeps faucet-funded seeding small and token/token pools deep", () => {
+      for (const cfg of Object.values(CHAIN_DEPLOY)) {
+        const native = PAIRS.filter((p) => p.depthUsd === undefined).length;
+        const seeding = parseEther(cfg.seedNativePerPair) * BigInt(native);
+        expect(seeding, cfg.name).to.be.lessThan(parseEther(cfg.nativeBudget));
+      }
+      // ETH chains: 3 × 0.02 = 0.06 ETH of seeding, leaving 0.04 of the 0.1 budget for gas.
+      const sep = getChainDeployConfig(CHAINS.sepolia.id);
+      expect(sep.seedNativePerPair).to.equal("0.02");
+      expect(sep.nativeBudget).to.equal("0.1");
+      for (const p of PAIRS.filter((x) => x.depthUsd !== undefined)) {
+        expect(Number(p.depthUsd), pairLabel(p, sep)).to.be.within(500_000, 1_000_000);
+      }
+      // A deep AETH quote route exists besides the shallow WETH/AETH pool.
+      expect(PAIRS.map((p) => pairLabel(p, sep))).to.include("AETH/USDC");
+    });
+
+    it("flags pools where a $100 trade moves the price > 5%", () => {
+      expect(priceMovePct(60, 100)).to.be.greaterThan(IMPACT_WARN_PCT); // 0.02 ETH pool
+      expect(priceMovePct(1_000_000, 100)).to.be.lessThan(0.1); // deep stable pool: ~0.3% fee + 0.02%
     });
   });
 
@@ -76,8 +105,10 @@ describe("Deploy pipeline", function () {
       const before = await blockNumber();
       const res = await deployAether(hre, { deploymentsDir: dir, confirm: false, log: quiet });
       expect(res.executed).to.equal(false);
-      expect(res.estimate.gas).to.be.greaterThan(20_000_000n); // 6 × createPair alone is ~11M
-      expect(res.estimate.nativeValue).to.equal(3n * 10n * 10n ** 18n); // 3 native pairs × 10 ETH
+      expect(res.estimate.gas).to.be.greaterThan(20_000_000n); // 7 × createPair alone is ~13M
+      expect(res.estimate.nativeValue).to.equal(3n * 2n * 10n ** 16n); // 3 native pairs × 0.02 ETH
+      expect(res.estimate.total).to.equal(res.estimate.gasCost + res.estimate.nativeValue);
+      expect(res.estimate.shallowPools).to.deep.equal(["WETH/USDC", "WETH/AETH", "LINK/WETH"]);
       expect(await blockNumber()).to.equal(before);
     });
 
@@ -93,7 +124,7 @@ describe("Deploy pipeline", function () {
       expect(st?.status).to.equal("partial");
       expect(st?.contracts.weth).to.match(/^0x/);
       expect(st?.contracts.factory).to.match(/^0x/);
-      expect(st?.startBlock).to.be.a("number");
+      expect(st?.logScanFromBlock).to.be.a("number");
       expect(st?.pending).to.equal(undefined);
       firstWeth = st?.contracts.weth;
       firstFactory = st?.contracts.factory;
@@ -128,10 +159,11 @@ describe("Deploy pipeline", function () {
         "USDC/DAI",
         "WBTC/USDC",
         "LINK/WETH",
+        "AETH/USDC",
       ]);
-      expect(d.pairs.map((p) => p.pid)).to.deep.equal([0, 1, 2, 3, 4, 5]);
+      expect(d.pairs.map((p) => p.pid)).to.deep.equal([0, 1, 2, 3, 4, 5, 6]);
       expect(d.params.farmStartBlock).to.equal("0");
-      expect(d.startBlock).to.be.greaterThan(0);
+      expect(d.logScanFromBlock).to.be.greaterThan(0);
       // Throws on any violation.
       await assertDeploymentInvariants(hre, d, { fundedThisRun: true });
 

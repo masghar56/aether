@@ -152,9 +152,10 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
 - [x] **2 — Periphery / router**: AetherLibrary (factory-lookup `pairFor`, pricing), WETH9, AetherRouter02 (add/remove liquidity incl. ETH + permit, 6 swap variants, multi-hop, deadlines, slippage, quote passthroughs)
 - [x] **3 — Tests**: 111 tests: pair, LP/permit, router (all functions, 2- and 3-token paths), libraries, 200-op stateful fuzz. 100% line coverage on core/periphery/libraries
 - [x] **4 — Tokens + faucet + farm**: TestToken (faucet, cooldown, cap), token deploy config, MasterFarm (pre-funded rewards, duplicate-LP guard, exact emergencyWithdraw). 135 tests, 100% lines
-- [x] **5 — Deploy + seed**: resumable/idempotent deploy (29 steps), seed-trades, verify, typed ABI export, pipeline test. Proven on a local node incl. a real kill-and-resume. **Public deploys not run yet** (deployer needs funding)
+- [x] **5 — Deploy + seed**: resumable/idempotent deploy (32 steps, 7 pairs), seed-trades, verify, typed ABI export, pipeline test. Proven on a local node incl. a real kill-and-resume. **Public deploys not run yet** (deployer needs funding)
 - [ ] **6 — Web shell / wallet / chains**: layout, routing, wagmi config from `chains.ts`, connect + chain switcher
-- [ ] **7 — Swap**: quote, slippage, approvals, execution, tx toasts
+- [ ] **7 — Swap**: quote, slippage, approvals, execution, tx toasts. **Default pair must be token/token
+      (USDC/USDT or WBTC/USDC)**, never a WETH pair: those hold ~$60/side and a $100 trade moves them ~86%.
 - [ ] **8 — Liquidity + pools**: add/remove liquidity, pool list & detail
 - [ ] **9 — Farms + limit orders**
 - [ ] **10 — Portfolio + analytics**: balances, LP positions, charts (lightweight-charts)
@@ -231,14 +232,27 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
   - To test an interruption on Windows, kill the **node** process (`node -r ts-node/register/transpile-only
 scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the deploy keeps running.
   - The end-of-deploy invariants (`assertDeploymentInvariants`) are also run by `test/deploy.test.ts`.
+- **Two block-number spaces; don't mix them.** `params.farmStartBlock` (MasterFarm's constructor arg) is
+  in the EVM's `block.number` space, which is the **L1** block number on Arbitrum. The deployment file's
+  `logScanFromBlock` (the factory's deploy block, the frontend's `eth_getLogs` floor) is an **RPC/L2**
+  block number. On Arbitrum they differ by ~1e8. Both definitions carry a comment saying so.
 - **Farm `startBlock` is 0 on every chain.** An RPC block number would be the L2 number on Arbitrum (~1e8),
   while contracts see L1 numbers there, so the farm would never start. `rewardPerBlock` uses Arbitrum's
   L1 cadence (12 s); the derivation is in `config/deploy.ts`. The deploy samples 1000 blocks and warns if a
   chain's real block time is more than 2× off its configured value.
-- **Seeding economics**: test tokens are owner-minted, so token/token pairs are deep ($250k–$500k per side).
-  Wrapped-native pairs are limited by faucets (`seedNativePerPair`, e.g. 0.02–0.05 ETH), so they're shallow;
-  their _percentage_ price impact still behaves normally. Native USD prices for POL/BNB/AVAX are testnet
-  fiction (`nativeUsd`).
+- **Seeding economics: depth follows cost.** Only the wrapped-native side costs real money (faucets), so:
+  - WETH pairs (WETH/USDC, WETH/AETH, LINK/WETH) get `seedNativePerPair` = **0.02 ETH** each: ~$60/side,
+    shallow. The price is still right: the reserve _ratio_ sets it, not the depth.
+  - Token/token pairs are minted for free (gas only), so they're deep: USDC/USDT, USDC/DAI, WBTC/USDC
+    **$1M/side**; **AETH/USDC $500k/side** (pid 6), the reward token's real quote route.
+  - ETH chains: 0.06 ETH of seeding + **27.47M gas measured** (49 txs) → total **0.0704 ETH spent** on the
+    local run. Fits the 0.1 ETH `nativeBudget` up to ~1.46 gwei actually paid. The dry run prints gas
+    cost and native separately; it estimates conservatively (29.7M × eth_gasPrice + 30%) and, over
+    budget, prints the break-even gas price. Re-measure the `GAS` table in `deployAether.ts` if
+    contracts or PAIRS change.
+  - The dry run warns for every pool where a $100 trade moves the price > 5% (all three WETH pairs).
+  - Native USD prices for POL/BNB/AVAX are testnet fiction (`nativeUsd`).
+  - `PAIRS` order is the farm pid: append new pairs, never insert.
 - **Chart history is only as long as `seed-trades` actually ran.** Timestamps on a public chain can't be
   backdated, and we don't fabricate events. **Phase 10's charts must render gracefully with sparse or very
   short history** (a few candles, gaps, a single trade, or none at all). Each run is recorded in

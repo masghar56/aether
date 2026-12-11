@@ -2,6 +2,7 @@ import type { HardhatRuntimeEnvironment } from "hardhat/types";
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import {
   formatEther,
+  parseEther,
   formatUnits,
   getCreate2Address,
   keccak256,
@@ -17,7 +18,11 @@ import {
   type DeployedToken,
 } from "../../config/deployment";
 import {
+  depthUsdPerSide,
   farmBudget,
+  IMPACT_PROBE_USD,
+  IMPACT_WARN_PCT,
+  priceMovePct,
   getChainDeployConfig,
   pairLabel,
   PAIRS,
@@ -48,21 +53,36 @@ export interface DeployResult {
   deployment?: Deployment;
   ran: string[];
   skipped: string[];
-  estimate: { gas: bigint; feePerGas: bigint; nativeValue: bigint; total: bigint };
+  /**
+   * gasCost includes the fee margin; nativeValue is the native currency put into pools;
+   * total = gasCost + nativeValue, the amount the deployer must hold.
+   */
+  estimate: {
+    gas: bigint;
+    feePerGas: bigint;
+    gasCost: bigint;
+    nativeValue: bigint;
+    total: bigint;
+    /** Pools where a $100 trade would move the price by more than 5%. */
+    shallowPools: string[];
+  };
 }
 
-/** Gas per step, from the phase 3/4 gas reports plus headroom. Used only for the cost estimate. */
+/**
+ * Gas per step, for the cost estimate only: gasUsed measured on a full local deploy (7 pairs,
+ * 27.47M in total) plus ~5% headroom. Re-measure if the contracts or PAIRS change.
+ */
 const GAS = {
-  weth: 600_000n,
-  factory: 2_400_000n,
-  router: 2_700_000n,
-  token: 850_000n,
-  farm: 1_350_000n,
-  mint: 80_000n,
-  createPair: 1_950_000n,
-  approve: 55_000n,
-  addLiquidity: 300_000n, // first mint into an empty, existing pair
-  farmAdd: 220_000n, // grows with pool count (massUpdatePools)
+  weth: 560_000n, // measured 530,892
+  factory: 2_330_000n, // 2,211,606
+  router: 2_620_000n, // 2,495,706
+  token: 785_000n, // 746,156
+  farm: 1_270_000n, // 1,202,189
+  mint: 75_000n, // 70,941 (first mint to an address)
+  createPair: 1_940_000n, // 1,829,042–1,846,132
+  approve: 50_000n, // 46,706
+  addLiquidity: 250_000n, // 221,369–235,287: first mint into an empty, existing pair
+  farmAdd: 200_000n, // 137,666 → 175,541: grows ~7.6k per existing pool (massUpdatePools)
 };
 /** Fees can move between estimate and execution. */
 const FEE_MARGIN_PCT = 130n;
@@ -243,7 +263,7 @@ export async function deployAether(
       () => st.contracts.factory,
       (a, block) => {
         st.contracts.factory = a;
-        st.startBlock = block; // log-scan floor for the frontend
+        st.logScanFromBlock = block; // RPC/L2 block space: the frontend's eth_getLogs floor
       },
       GAS.factory,
     ),
@@ -282,6 +302,7 @@ export async function deployAether(
     deployStep(
       "deploy:farm",
       "MasterFarm",
+      // startBlock 0: EVM block.number space (L1 on Arbitrum); see config/deploy.ts.
       () => [must(addrOf("AETH")), RPB, 0n],
       () => st.contracts.farm,
       (a) => (st.contracts.farm = a),
@@ -474,23 +495,57 @@ export async function deployAether(
     nativeValue += s.value;
   }
   const fee = await provider.getFeeData();
-  const feePerGas = fee.maxFeePerGas ?? fee.gasPrice ?? 0n;
+  // Price at what a tx actually pays now (eth_gasPrice ≈ base fee + tip), not maxFeePerGas,
+  // which is an inclusion ceiling (~2× base fee) and double-counted with FEE_MARGIN_PCT.
+  const feePerGas = fee.gasPrice ?? fee.maxFeePerGas ?? 0n;
   const gasCost = (gas * feePerGas * FEE_MARGIN_PCT) / 100n;
   const total = gasCost + nativeValue;
-  const estimate = { gas, feePerGas, nativeValue, total };
   const sym = cfg.nativeSymbol;
+  const shallowPools = PAIRS.map((p) => ({
+    label: pairLabel(p, cfg),
+    depthUsd: Number(formatEther(depthUsdPerSide(p, cfg))),
+  }))
+    .map((p) => ({ ...p, move: priceMovePct(p.depthUsd, IMPACT_PROBE_USD) }))
+    .filter((p) => p.move > IMPACT_WARN_PCT);
+  const estimate = {
+    gas,
+    feePerGas,
+    gasCost,
+    nativeValue,
+    total,
+    shallowPools: shallowPools.map((p) => p.label),
+  };
 
   log("");
   log(
     `  steps     ${steps.length - todo.length}/${steps.length} already done, ${todo.length} to run`,
   );
   if (todo.length > 0) {
-    log(`  gas       ~${gas.toLocaleString("en")} (createPair alone is ~1.84M each)`);
+    log(`  gas       ~${gas.toLocaleString("en")} (createPair alone is ~1.83M each)`);
     log(
       `  fee       ${formatUnits(feePerGas, "gwei")} gwei/gas (+${FEE_MARGIN_PCT - 100n}% margin)`,
     );
-    log(`  seeding   ${formatEther(nativeValue)} ${sym} into wrapped-native pairs`);
-    log(`  TOTAL     ~${formatEther(total)} ${sym}`);
+    log(`  gas cost  ~${formatEther(gasCost)} ${sym}`);
+    log(`  native    ${formatEther(nativeValue)} ${sym} seeded into wrapped-native pairs`);
+    log(`  TOTAL     ~${formatEther(total)} ${sym}  (gas cost + native)`);
+    const budget = parseEther(cfg.nativeBudget);
+    if (total > budget) {
+      // Break-even fee: the price per gas at which gas cost + native would exactly fit the budget.
+      const room = budget - nativeValue;
+      const breakEven = room > 0n ? (room * 100n) / (gas * FEE_MARGIN_PCT) : 0n;
+      log(
+        `  ⚠ over the ${cfg.nativeBudget} ${sym} budget for this chain; fits at ≤ ` +
+          `${formatUnits(breakEven, "gwei")} gwei/gas. Consider waiting for lower fees.`,
+      );
+    } else {
+      log(`  budget    within ${cfg.nativeBudget} ${sym}`);
+    }
+  }
+  for (const p of shallowPools) {
+    log(
+      `  ⚠ shallow pool ${p.label}: $${p.depthUsd.toLocaleString("en")}/side, a $${IMPACT_PROBE_USD} ` +
+        `trade moves its price ${p.move.toFixed(1)}% (> ${IMPACT_WARN_PCT}%). Don't default the UI to it.`,
+    );
   }
   const balance = await provider.getBalance(deployer);
   log(`  balance   ${formatEther(balance)} ${sym}`);

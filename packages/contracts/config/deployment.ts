@@ -63,8 +63,12 @@ export const deploymentSchema = z.object({
   deployer: addressSchema,
   /** keccak256 of AetherPair's creation code, as the factory reports it. */
   initCodeHash: hash32Schema,
-  /** Block the factory was deployed in: the lower bound for frontend log scans. */
-  startBlock: z.number().int().nonnegative(),
+  /**
+   * Block the factory was deployed in: the lower bound for frontend log scans (eth_getLogs).
+   * BLOCK SPACE: the RPC's own block numbers, i.e. L2 blocks on Arbitrum/Base/OP. Not comparable
+   * with `params.farmStartBlock`, which is in the EVM's block.number space (L1 on Arbitrum).
+   */
+  logScanFromBlock: z.number().int().nonnegative(),
   contracts: z.object({
     factory: addressSchema,
     router: addressSchema,
@@ -74,6 +78,11 @@ export const deploymentSchema = z.object({
   params: z.object({
     feeToSetter: addressSchema,
     rewardPerBlock: uintStringSchema,
+    /**
+     * MasterFarm's constructor startBlock (always "0": rewards start at each pool's add).
+     * BLOCK SPACE: the EVM's `block.number` as contracts see it, which is the *L1* block number on
+     * Arbitrum. Not comparable with `logScanFromBlock` (RPC/L2 block numbers).
+     */
     farmStartBlock: uintStringSchema,
     farmBudget: uintStringSchema,
   }),
@@ -103,7 +112,8 @@ export const deploymentStateSchema = z.object({
   deployedAt: z.iso.datetime().optional(),
   gitCommit: z.string().optional(),
   initCodeHash: hash32Schema.optional(),
-  startBlock: z.number().int().nonnegative().optional(),
+  /** See deploymentSchema.logScanFromBlock (RPC/L2 block space). */
+  logScanFromBlock: z.number().int().nonnegative().optional(),
   contracts: z
     .object({
       factory: addressSchema.optional(),

@@ -33,8 +33,17 @@ const chainDeploySchema = z.object({
    * L2 blocks, contracts see L1 block numbers) and on the local automining node.
    */
   measurableBlockTime: z.boolean(),
-  /** Native currency put into EACH wrapped-native pair at seeding (3 such pairs). */
+  /**
+   * Native currency put into EACH wrapped-native pair at seeding (3 such pairs). This is the only
+   * part of seeding that costs real money; it comes from a faucet, so keep it small.
+   */
   seedNativePerPair: decimalString,
+  /**
+   * Target ceiling for the whole deploy in native currency (seeding + gas). The dry run checks the
+   * expected total against it and prints the break-even gas price if over. It's a planning
+   * target, not a hard stop: gas price isn't ours to control.
+   */
+  nativeBudget: decimalString,
   /** Where to get native gas if the deployer is short. */
   faucets: z.array(z.string()).min(1),
 });
@@ -76,20 +85,24 @@ export const PRICES_USD = z.record(z.string(), decimalString).parse({
 });
 
 /**
- * Pairs to create and seed, in order. Farm pid = index here (farm.add runs in this order).
+ * Pairs to create and seed, in order. Farm pid = index here (farm.add runs in this order, so
+ * append new pairs at the end: inserting would shift every later pid).
  *
- * Depth: token/token pairs are seeded deep, because test tokens are free (owner mint) and a 1%
- * trade on $250k/side = $2.5k, enough to visibly move the chart. Wrapped-native pairs are limited
- * by testnet faucets, so they're shallow (seedNativePerPair), and their 1% trades are tiny in USD.
- * That's fine: price impact is a percentage, so the charts look the same.
+ * Depth follows cost. Test tokens are free to mint (owner mint; only gas), so token/token pairs
+ * are deep, $500k–$1M per side. The wrapped-native side is real testnet currency from a faucet,
+ * so those pairs get only seedNativePerPair (0.02 ETH ≈ $60/side): shallow, with brutal price
+ * impact beyond tiny trades. Prices are unaffected: the reserve *ratio* sets the price, not the
+ * depth. The frontend's default swap pair must be a deep token/token one (see CLAUDE.md, phase 7).
  */
 export const PAIRS: readonly PairConfig[] = z.array(pairSchema).parse([
   { base: WNATIVE, quote: "USDC", allocPoint: 40 },
   { base: WNATIVE, quote: "AETH", allocPoint: 30 },
-  { base: "USDC", quote: "USDT", allocPoint: 10, depthUsd: "250000" },
-  { base: "USDC", quote: "DAI", allocPoint: 10, depthUsd: "250000" },
-  { base: "WBTC", quote: "USDC", allocPoint: 20, depthUsd: "500000" },
+  { base: "USDC", quote: "USDT", allocPoint: 10, depthUsd: "1000000" },
+  { base: "USDC", quote: "DAI", allocPoint: 10, depthUsd: "1000000" },
+  { base: "WBTC", quote: "USDC", allocPoint: 20, depthUsd: "1000000" },
   { base: "LINK", quote: WNATIVE, allocPoint: 10 },
+  // A deep quote route for the reward token, independent of the shallow WETH/AETH pool.
+  { base: "AETH", quote: "USDC", allocPoint: 30, depthUsd: "500000" },
 ]);
 
 export const FARM = farmSchema.parse({ aethPerDay: "20000", budgetDays: 30 });
@@ -117,12 +130,27 @@ export const FARM = farmSchema.parse({ aethPerDay: "20000", budgetDays: 30 });
 //
 // Integer division truncates below 1 wei per block, which is negligible.
 //
-// The farm's startBlock is 0 on every chain (rewards start at each pool's `add`). A startBlock
-// taken from the RPC would be an L2 number on Arbitrum, ~100M+, which the L1-based block.number
-// wouldn't reach for decades.
+// The farm's startBlock is 0 on every chain (rewards start at each pool's `add`).
+// BLOCK SPACE: MasterFarm.startBlock is compared with the EVM's `block.number`, which on Arbitrum
+// is the L1 block number. It is NOT the same space as the deployment file's `logScanFromBlock`
+// (an RPC/L2 block number). A startBlock taken from the RPC would be an L2 number on Arbitrum,
+// ~100M+, which the L1-based block.number wouldn't reach for decades.
 // ──────────────────────────────────────────────────────────────────────────────
 
-const ETH = { nativeUsd: "3000", wrappedNative: { name: "Wrapped Ether", symbol: "WETH" } };
+// ETH chains, total native requirement = seeding + gas:
+//   seeding: 3 wrapped-native pairs × 0.02 ETH                       = 0.06 ETH
+//   gas:     measured 27.47M on a full local deploy (49 txs, 7 pairs)
+//   0.06 + 27.47M × p ≤ 0.1  ⇔  p ≤ 0.04 / 27.47M = 1.46 gwei actually paid
+// The dry run is more conservative: it prices its per-step estimate (29.7M) at eth_gasPrice
+// + 30%, so it reports "within budget" up to ~1.04 gwei and warns above that, printing the
+// break-even price. Sepolia fees vary a lot (check before deploying); the L2s are usually far
+// below 1 gwei.
+const ETH = {
+  nativeUsd: "3000",
+  wrappedNative: { name: "Wrapped Ether", symbol: "WETH" },
+  seedNativePerPair: "0.02",
+  nativeBudget: "0.1",
+};
 
 export const CHAIN_DEPLOY: Readonly<Record<number, ChainDeployConfig>> = Object.fromEntries(
   [
@@ -133,7 +161,7 @@ export const CHAIN_DEPLOY: Readonly<Record<number, ChainDeployConfig>> = Object.
       nativeSymbol: "ETH",
       rewardBlockTimeMs: 12_000, // automine: one block per tx; nominal value only
       measurableBlockTime: false,
-      seedNativePerPair: "10",
+      // Same 0.02 as the public ETH chains, so the local dry run shows the real numbers.
       faucets: ["`pnpm contracts node` pre-funds 20 accounts with 10 000 ETH each"],
     },
     {
@@ -141,28 +169,24 @@ export const CHAIN_DEPLOY: Readonly<Record<number, ChainDeployConfig>> = Object.
       chainId: CHAINS.sepolia.id,
       rewardBlockTimeMs: 12_000,
       measurableBlockTime: true,
-      seedNativePerPair: "0.05",
     },
     {
       ...ETH,
       chainId: CHAINS.baseSepolia.id,
       rewardBlockTimeMs: 2_000,
       measurableBlockTime: true,
-      seedNativePerPair: "0.02",
     },
     {
       ...ETH,
       chainId: CHAINS.arbitrumSepolia.id,
       rewardBlockTimeMs: 12_000, // L1 block cadence; see the comment above
       measurableBlockTime: false,
-      seedNativePerPair: "0.02",
     },
     {
       ...ETH,
       chainId: CHAINS.optimismSepolia.id,
       rewardBlockTimeMs: 2_000,
       measurableBlockTime: true,
-      seedNativePerPair: "0.02",
     },
     {
       chainId: CHAINS.polygonAmoy.id,
@@ -170,7 +194,9 @@ export const CHAIN_DEPLOY: Readonly<Record<number, ChainDeployConfig>> = Object.
       wrappedNative: { name: "Wrapped POL", symbol: "WPOL" },
       rewardBlockTimeMs: 2_000,
       measurableBlockTime: true,
-      seedNativePerPair: "2",
+      // Amoy faucets drip small amounts; check the current drip before deploying.
+      seedNativePerPair: "0.5",
+      nativeBudget: "3",
     },
     {
       chainId: CHAINS.bscTestnet.id,
@@ -178,7 +204,8 @@ export const CHAIN_DEPLOY: Readonly<Record<number, ChainDeployConfig>> = Object.
       wrappedNative: { name: "Wrapped BNB", symbol: "WBNB" },
       rewardBlockTimeMs: 750,
       measurableBlockTime: true,
-      seedNativePerPair: "0.05",
+      seedNativePerPair: "0.02",
+      nativeBudget: "0.2",
     },
     {
       chainId: CHAINS.avalancheFuji.id,
@@ -186,7 +213,8 @@ export const CHAIN_DEPLOY: Readonly<Record<number, ChainDeployConfig>> = Object.
       wrappedNative: { name: "Wrapped AVAX", symbol: "WAVAX" },
       rewardBlockTimeMs: 2_000,
       measurableBlockTime: true,
-      seedNativePerPair: "0.5",
+      seedNativePerPair: "0.1",
+      nativeBudget: "1",
     },
   ].map((c) => {
     // Fill in identity fields from chains.ts (the single source of chain data).
@@ -250,17 +278,38 @@ export function seedAmounts(
   decimalsOf: (symbol: string) => number,
   cfg: ChainDeployConfig,
 ): [bigint, bigint] {
-  let usdPerSide: bigint;
-  if (pair.depthUsd !== undefined) {
-    usdPerSide = parseUnits(pair.depthUsd, 18);
-  } else {
-    // Wrapped-native pair: depth set by seedNativePerPair.
-    usdPerSide = (parseUnits(cfg.seedNativePerPair, 18) * priceUsd(WNATIVE, cfg)) / 10n ** 18n;
-  }
+  const usdPerSide = depthUsdPerSide(pair, cfg);
   return [
     unitsForUsd(usdPerSide, pair.base, decimalsOf(pair.base), cfg),
     unitsForUsd(usdPerSide, pair.quote, decimalsOf(pair.quote), cfg),
   ];
+}
+
+/** USD per side a pair is seeded with (18-dec fixed point). */
+export function depthUsdPerSide(pair: PairConfig, cfg: ChainDeployConfig): bigint {
+  return pair.depthUsd !== undefined
+    ? parseUnits(pair.depthUsd, 18)
+    : (parseUnits(cfg.seedNativePerPair, 18) * priceUsd(WNATIVE, cfg)) / 10n ** 18n;
+}
+
+/** Trade size the shallow-pool check uses: $100 notional ("a 100-unit trade", in USD). */
+export const IMPACT_PROBE_USD = 100;
+/** Warn when that trade would move the pool's price by more than this. */
+export const IMPACT_WARN_PCT = 5;
+
+/**
+ * Percentage move of a pool's spot price caused by selling `tradeUsd` into one side of a
+ * balanced pool holding `depthUsd` per side (with the 0.30% fee). Floats are fine here: it only
+ * feeds a warning. Same formula as the pair: Δy = 0.997·Δx·y / (x + 0.997·Δx).
+ */
+export function priceMovePct(depthUsd: number, tradeUsd: number): number {
+  const x = depthUsd;
+  const y = depthUsd;
+  const dxFee = tradeUsd * 0.997;
+  const dy = (dxFee * y) / (x + dxFee);
+  const before = y / x;
+  const after = (y - dy) / (x + tradeUsd);
+  return ((before - after) / before) * 100;
 }
 
 /** "WETH/USDC"-style label with the chain's wrapped-native symbol substituted. */
