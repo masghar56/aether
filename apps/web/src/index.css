@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --color-aether-bg: #07070c;
+  --color-aether-fg: #e8e8f0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-aether-bg text-aether-fg antialiased;
+}

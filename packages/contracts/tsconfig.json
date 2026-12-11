@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "outDir": "dist",
+    "types": ["node", "mocha"]
+  },
+  "include": ["hardhat.config.ts", "config", "scripts", "test", "typechain-types"]
+}
