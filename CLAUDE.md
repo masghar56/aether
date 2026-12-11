@@ -55,7 +55,9 @@ pnpm contracts exec hardhat run scripts/deploy.ts --network baseSepolia
 ├── pnpm-workspace.yaml
 ├── packages/
 │   └── contracts/            # @aether/contracts
-│       ├── config/chains.ts  # typed registry of the 7 testnets (single source of truth)
+│       ├── config/
+│       │   ├── chains.ts     # typed registry of the 7 testnets (single source of truth)
+│       │   └── tokens.ts     # TEST_TOKENS deployed per chain in phase 5 (USDC 6, USDT 6, DAI 18, WBTC 8, LINK 18, AETH 18)
 │       ├── contracts/        # Solidity sources
 │       │   ├── core/         # AetherERC20 (LP token + permit), AetherPair, AetherFactory
 │       │   ├── periphery/    # AetherRouter02, WETH9
@@ -64,7 +66,8 @@ pnpm contracts exec hardhat run scripts/deploy.ts --network baseSepolia
 │       │   ├── mocks/        # TEST-ONLY, never deployed: MockERC20 (open mint), AetherLibraryHarness,
 │       │   │                 #   LibrariesHarness, FlashBorrower, ReentrantCallee, EtherRejecter,
 │       │   │                 #   ReturnsFalseToken, NoReturnToken (USDT-style)
-│       │   └── (planned)     # tokens/ + farm/ (phase 4)
+│       │   ├── tokens/       # TestToken (OZ ERC20 + faucet 1000/12h + owner mint + MAX_SUPPLY cap)
+│       │   ├── farm/         # MasterFarm (MasterChef-style LP staking, pays AETH from a pre-funded balance)
 │       ├── test/             # mocha/chai, one <Contract>.test.ts each + libraries.test.ts + invariants.test.ts
 │       │   ├── fixtures.ts   # loadFixture targets: deployPeriphery, deploySeededPair(+FeeOn), deployRouterPools
 │       │   ├── helpers.ts    # getSigners(n) typed tuple, at(xs, i) checked index
@@ -134,7 +137,7 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
 - [x] **1 — Core AMM**: Factory (CREATE2, `INIT_CODE_PAIR_HASH`), Pair (x·y=k, 0.30% fee, 1/6 protocol fee, TWAP accumulators, flash swaps), LP ERC20 + permit
 - [x] **2 — Periphery / router**: AetherLibrary (factory-lookup `pairFor`, pricing), WETH9, AetherRouter02 (add/remove liquidity incl. ETH + permit, 6 swap variants, multi-hop, deadlines, slippage, quote passthroughs)
 - [x] **3 — Tests**: 111 tests: pair, LP/permit, router (all functions, 2- and 3-token paths), libraries, 200-op stateful fuzz. 100% line coverage on core/periphery/libraries
-- [ ] **4 — Tokens + faucet + farm**: test ERC20s, rate-limited faucet, MasterChef-style farm
+- [x] **4 — Tokens + faucet + farm**: TestToken (faucet, cooldown, cap), token deploy config, MasterFarm (pre-funded rewards, duplicate-LP guard, exact emergencyWithdraw). 135 tests, 100% lines
 - [ ] **5 — Deploy + seed**: deploy scripts for all 7 chains, write `deployments/<chain>.json`, seed pools & farms
 - [ ] **6 — Web shell / wallet / chains**: layout, routing, wagmi config from `chains.ts`, connect + chain switcher
 - [ ] **7 — Swap**: quote, slippage, approvals, execution, tx toasts
@@ -172,7 +175,7 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
   pointing at modules that weren't regenerated). `build` and `typecheck` therefore also run
   `hardhat typechain`. If types look wrong, run `pnpm contracts exec hardhat clean`.
 - Runtime bytecode sizes (the EIP-170 limit is 24,576 B): `AetherPair` 8,133 · `AetherFactory` 9,887 (embeds the
-  pair's creation code) · `AetherRouter02` 11,340 · `WETH9` 1,944.
+  pair's creation code) · `AetherRouter02` 11,340 · `WETH9` 1,944 · `MasterFarm` 4,983 · `TestToken` 2,791.
 - **Testing conventions** (phase 3):
   - Every test starts from a `loadFixture(...)` in `test/fixtures.ts`; don't deploy ad hoc in `beforeEach`.
   - Randomised tests use the seeded `prng` from `utils.ts` and print the seed in failure messages, so any
@@ -185,6 +188,21 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
     are e.g. the chain-id-changed `DOMAIN_SEPARATOR` path and the `assert` in `_addLiquidity`).
   - Coverage instrumentation changes `AetherPair`'s bytecode and so its `INIT_CODE_PAIR_HASH`. Tests must
     never compare against a literal hash; read it from the factory (another reason `pairFor` uses `getPair`).
+- **The farm never mints. Funding it is a phase 5 deploy step.** `MasterFarm` pays AETH out of its own
+  balance. An **unfunded farm pays nothing**: harvests succeed but pay 0 and emit
+  `RewardShortfall(user, requested, paid)`. When the balance runs short, the user gets what's there and
+  **forfeits the rest** (their rewardDebt is advanced in full; nothing is owed later). Phase 5 must: deploy
+  AETH → deploy MasterFarm(AETH, rewardPerBlock, startBlock) → `AETH.mint(farm, budget)` → `add` pools.
+  Size the budget as at least `rewardPerBlock × planned run length in blocks`.
+- **`rewardPerBlock` is per chain.** Block times differ (≈12 s Sepolia, 2 s Base/OP/Amoy/Fuji, 3 s BSC), and on
+  **Arbitrum `block.number` is an estimate of the L1 block number**, not the L2 one. Pick the rate per chain in
+  phase 5 from the AETH you want emitted per day, not one global value.
+- **MasterFarm vs MasterChef**, deliberate differences: no minting (see above); `isLpRegistered` rejects
+  duplicate LPs; the reward token can't be an LP; each pool tracks `totalStaked` (LP sent straight to
+  the farm can't skew accounting); `add`/`set`/`setRewardPerBlock` always `massUpdatePools` first;
+  `emergencyWithdraw` settles the pool (`updatePool`) before removing the stake. **That last one was a bug
+  found in phase 4**: without it, the remaining stakers retroactively received the leaver's forfeited share
+  of the blocks since the last update. Keep the regression test.
 - **`kLast` semantics** (checked by tests): it equals `reserve0 · reserve1` after every mint or burn while
   the protocol fee is on, and resets to 0 at the first liquidity event after the fee is turned off. It does
   _not_ reset on a "burn to empty": the pool can never be fully emptied (MINIMUM_LIQUIDITY is locked forever),
