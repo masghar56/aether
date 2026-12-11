@@ -28,6 +28,11 @@ export default tseslint.config(
     },
   },
   {
+    // CommonJS config files (e.g. packages/contracts/.solcover.js).
+    files: ["**/*.cjs", "**/.solcover.js"],
+    languageOptions: { sourceType: "commonjs", globals: globals.node },
+  },
+  {
     files: ["packages/contracts/**/*.ts"],
     languageOptions: { globals: { ...globals.node, ...globals.mocha } },
   },

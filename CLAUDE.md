@@ -37,6 +37,9 @@ pnpm test                   # all package tests
 pnpm lint | pnpm format     # eslint / prettier --write
 pnpm typecheck
 pnpm contracts <script>     # e.g. pnpm contracts test, pnpm contracts node
+pnpm contracts coverage     # solidity-coverage -> packages/contracts/coverage/ (mocks excluded)
+pnpm contracts test:gas     # hardhat-gas-reporter table (REPORT_GAS=true via cross-env)
+AETHER_FUZZ_SEED=42 pnpm contracts exec hardhat test test/invariants.test.ts   # fuzz with another seed
 pnpm web dev                # Vite dev server
 pnpm contracts exec hardhat run scripts/deploy.ts --network baseSepolia
 ```
@@ -58,10 +61,15 @@ pnpm contracts exec hardhat run scripts/deploy.ts --network baseSepolia
 │       │   ├── periphery/    # AetherRouter02, WETH9
 │       │   ├── interfaces/   # IAetherERC20, IAetherPair, IAetherFactory, IAetherCallee, IERC20Balance, IWETH
 │       │   ├── libraries/    # Math, UQ112x112, TransferHelper, AetherLibrary (pricing + pair lookup)
-│       │   ├── mocks/        # TEST-ONLY, never deployed: MockERC20 (open mint), AetherLibraryHarness
+│       │   ├── mocks/        # TEST-ONLY, never deployed: MockERC20 (open mint), AetherLibraryHarness,
+│       │   │                 #   LibrariesHarness, FlashBorrower, ReentrantCallee, EtherRejecter,
+│       │   │                 #   ReturnsFalseToken, NoReturnToken (USDT-style)
 │       │   └── (planned)     # tokens/ + farm/ (phase 4)
-│       ├── test/             # mocha/chai tests (<Contract>.test.ts), helpers.ts (typed getSigners),
-│       │                     # fixtures.ts (deployPeriphery: factory+WETH+router+3 tokens, approved)
+│       ├── test/             # mocha/chai, one <Contract>.test.ts each + libraries.test.ts + invariants.test.ts
+│       │   ├── fixtures.ts   # loadFixture targets: deployPeriphery, deploySeededPair(+FeeOn), deployRouterPools
+│       │   ├── helpers.ts    # getSigners(n) typed tuple, at(xs, i) checked index
+│       │   └── utils.ts      # bigint sqrt, getAmountOut/uqPrice mirrors, seeded prng, signPermit/lpDomain
+│       ├── .solcover.js      # coverage config (skips mocks/)
 │       ├── scripts/          # deploy / seed scripts (phase 5)
 │       ├── deployments/      # per-chain address JSON (phase 5), consumed by web
 │       └── hardhat.config.ts # networks generated from config/chains.ts
@@ -125,7 +133,7 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
 - [x] **0 — Monorepo skeleton** (workspaces, tooling, chain config, hardhat networks, CLAUDE.md)
 - [x] **1 — Core AMM**: Factory (CREATE2, `INIT_CODE_PAIR_HASH`), Pair (x·y=k, 0.30% fee, 1/6 protocol fee, TWAP accumulators, flash swaps), LP ERC20 + permit
 - [x] **2 — Periphery / router**: AetherLibrary (factory-lookup `pairFor`, pricing), WETH9, AetherRouter02 (add/remove liquidity incl. ETH + permit, 6 swap variants, multi-hop, deadlines, slippage, quote passthroughs)
-- [ ] **3 — Tests**: full unit + integration coverage of core & periphery
+- [x] **3 — Tests**: 111 tests: pair, LP/permit, router (all functions, 2- and 3-token paths), libraries, 200-op stateful fuzz. 100% line coverage on core/periphery/libraries
 - [ ] **4 — Tokens + faucet + farm**: test ERC20s, rate-limited faucet, MasterChef-style farm
 - [ ] **5 — Deploy + seed**: deploy scripts for all 7 chains, write `deployments/<chain>.json`, seed pools & farms
 - [ ] **6 — Web shell / wallet / chains**: layout, routing, wagmi config from `chains.ts`, connect + chain switcher
@@ -165,4 +173,20 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
   `hardhat typechain`. If types look wrong, run `pnpm contracts exec hardhat clean`.
 - Runtime bytecode sizes (the EIP-170 limit is 24,576 B): `AetherPair` 8,133 · `AetherFactory` 9,887 (embeds the
   pair's creation code) · `AetherRouter02` 11,340 · `WETH9` 1,944.
+- **Testing conventions** (phase 3):
+  - Every test starts from a `loadFixture(...)` in `test/fixtures.ts`; don't deploy ad hoc in `beforeEach`.
+  - Randomised tests use the seeded `prng` from `utils.ts` and print the seed in failure messages, so any
+    failure can be replayed. Never use `Math.random`.
+  - Anything that depends on block timestamps (oracle) pins them with `time.setNextBlockTimestamp`. Hardhat's
+    automatic timestamps follow wall-clock time and flake under coverage.
+  - The oracle wrap test writes `price0CumulativeLast` directly at **storage slot 7** (it checks the slot
+    against the getter first). If you add or reorder state variables in `AetherERC20`/`AetherPair`, update it.
+  - Coverage target: ≥ 95% lines on core and periphery (currently 100%; branches ~91%, the remaining ones
+    are e.g. the chain-id-changed `DOMAIN_SEPARATOR` path and the `assert` in `_addLiquidity`).
+  - Coverage instrumentation changes `AetherPair`'s bytecode and so its `INIT_CODE_PAIR_HASH`. Tests must
+    never compare against a literal hash; read it from the factory (another reason `pairFor` uses `getPair`).
+- **`kLast` semantics** (checked by tests): it equals `reserve0 · reserve1` after every mint or burn while
+  the protocol fee is on, and resets to 0 at the first liquidity event after the fee is turned off. It does
+  _not_ reset on a "burn to empty": the pool can never be fully emptied (MINIMUM_LIQUIDITY is locked forever),
+  so kLast becomes the residual product.
 - Known harmless peer warning: a nested WalletConnect dependency wants `zod@3`; the app uses zod 4.

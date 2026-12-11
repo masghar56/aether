@@ -52,4 +52,43 @@ describe("WETH9", () => {
       "WETH9__InsufficientBalance",
     );
   });
+
+  it("approve / transferFrom / allowance, including the max-allowance and owner shortcuts", async () => {
+    const { weth, user } = await loadFixture(deployWeth);
+    const [, spender, receiver] = await getSigners(3);
+    await weth.deposit({ value: 10n });
+
+    await expect(weth.approve(spender.address, 4n))
+      .to.emit(weth, "Approval")
+      .withArgs(user.address, spender.address, 4n);
+    await expect(weth.connect(spender).transferFrom(user.address, receiver.address, 3n))
+      .to.emit(weth, "Transfer")
+      .withArgs(user.address, receiver.address, 3n);
+    expect(await weth.allowance(user.address, spender.address)).to.equal(1n);
+    await expect(
+      weth.connect(spender).transferFrom(user.address, receiver.address, 2n),
+    ).to.be.revertedWithCustomError(weth, "WETH9__InsufficientAllowance");
+
+    await weth.approve(spender.address, ethers.MaxUint256);
+    await weth.connect(spender).transferFrom(user.address, receiver.address, 1n);
+    expect(await weth.allowance(user.address, spender.address)).to.equal(ethers.MaxUint256);
+
+    // The owner moving its own tokens via transferFrom needs no allowance.
+    await weth.transferFrom(user.address, receiver.address, 1n);
+    await weth.transfer(receiver.address, 1n);
+    expect(await weth.balanceOf(receiver.address)).to.equal(6n);
+    expect(await weth.balanceOf(user.address)).to.equal(4n);
+    await expect(weth.transfer(receiver.address, 5n)).to.be.revertedWithCustomError(
+      weth,
+      "WETH9__InsufficientBalance",
+    );
+  });
+
+  it("withdraw reverts if the native payout to the caller fails", async () => {
+    const { weth } = await loadFixture(deployWeth);
+    const rejecter = await ethers.deployContract("EtherRejecter");
+    await expect(
+      rejecter.depositAndWithdraw(await weth.getAddress(), { value: 1n }),
+    ).to.be.revertedWithCustomError(weth, "WETH9__NativeTransferFailed");
+  });
 });

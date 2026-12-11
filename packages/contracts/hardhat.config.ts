@@ -41,6 +41,23 @@ const config: HardhatUserConfig = {
     apiKey: process.env.ETHERSCAN_API_KEY ?? "",
   },
   sourcify: { enabled: false },
+  // `pnpm contracts test:gas` (REPORT_GAS=true) prints a per-method gas table; mocks are excluded.
+  gasReporter: {
+    enabled: process.env.REPORT_GAS === "true",
+    excludeContracts: [
+      "MockERC20",
+      "AetherLibraryHarness",
+      "FlashBorrower",
+      "ReentrantCallee",
+      "EtherRejecter",
+      "LibrariesHarness",
+      "ReturnsFalseToken",
+      "NoReturnToken",
+    ],
+    reportPureAndViewMethods: false,
+    darkMode: false,
+    noColors: true,
+  },
   typechain: {
     outDir: "typechain-types",
     target: "ethers-v6",

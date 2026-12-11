@@ -103,6 +103,21 @@ describe("AetherFactory", () => {
     );
   });
 
+  it("feeToSetter can set feeTo and hand over the setter role", async () => {
+    const { factory, deployer, other } = await loadFixture(deployFactory);
+    await factory.setFeeTo(other.address);
+    expect(await factory.feeTo()).to.equal(other.address);
+    await factory.setFeeToSetter(other.address);
+    expect(await factory.feeToSetter()).to.equal(other.address);
+    // The old setter has lost the role; the new one has it.
+    await expect(factory.setFeeTo(deployer.address)).to.be.revertedWithCustomError(
+      factory,
+      "AetherFactory__Forbidden",
+    );
+    await factory.connect(other).setFeeTo(ethers.ZeroAddress);
+    expect(await factory.feeTo()).to.equal(ethers.ZeroAddress);
+  });
+
   it("only feeToSetter can change feeTo / feeToSetter", async () => {
     const { factory, other } = await loadFixture(deployFactory);
     await expect(factory.connect(other).setFeeTo(other.address)).to.be.revertedWithCustomError(

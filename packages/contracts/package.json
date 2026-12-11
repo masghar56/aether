@@ -11,7 +11,9 @@
     "test": "hardhat test",
     "typecheck": "hardhat typechain && tsc --noEmit",
     "clean": "hardhat clean",
-    "node": "hardhat node"
+    "node": "hardhat node",
+    "test:gas": "cross-env REPORT_GAS=true hardhat test",
+    "coverage": "hardhat coverage"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-chai-matchers": "^2.1.2",
@@ -28,6 +30,7 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.20.8",
     "chai": "^4.5.0",
+    "cross-env": "^10.1.0",
     "ethers": "^6.17.0",
     "hardhat": "^2.30.0",
     "hardhat-gas-reporter": "^2.3.0",

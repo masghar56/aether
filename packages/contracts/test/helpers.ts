@@ -14,3 +14,13 @@ export async function getSigners<N extends number>(n: N): Promise<SignerTuple<N>
 type SignerTuple<N extends number, Acc extends HardhatEthersSigner[] = []> = Acc["length"] extends N
   ? Acc
   : SignerTuple<N, [...Acc, HardhatEthersSigner]>;
+
+/**
+ * Checked element access (supports negative indices, like Array.prototype.at). Throws instead of
+ * returning undefined, so tests don't need non-null assertions under `noUncheckedIndexedAccess`.
+ */
+export function at<T>(xs: readonly T[], i: number): T {
+  const x = xs.at(i);
+  if (x === undefined) throw new Error(`no element at index ${i} (length ${xs.length})`);
+  return x;
+}

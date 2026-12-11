@@ -17,3 +17,4 @@ packages/contracts/ignition/deployments/chain-31337/
 # vite
 apps/web/dist/
 *.tsbuildinfo
+gasReporterOutput.json
