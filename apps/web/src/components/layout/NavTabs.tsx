@@ -1,4 +1,5 @@
 import { NavLink } from "react-router";
+import { motion } from "framer-motion";
 import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/cn";
 import { ROUTES } from "@/routes";
@@ -14,16 +15,26 @@ export function TabDeck() {
               to={r.path}
               className={({ isActive }) =>
                 cn(
-                  "relative flex h-11 items-center gap-2 px-3 font-display text-sm tracking-wide whitespace-nowrap transition-colors",
-                  "after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full",
-                  isActive
-                    ? "text-ink after:bg-primary after:shadow-[0_0_12px_var(--color-glow)]"
-                    : "text-ink-muted hover:text-ink",
+                  "relative flex h-11 items-center gap-2 px-3 font-display text-sm tracking-wide whitespace-nowrap",
+                  isActive ? "text-ink" : "text-ink-muted hover:text-ink",
                 )
               }
             >
-              <Icon name={r.icon} size={16} />
-              {r.label}
+              {({ isActive }) => (
+                <>
+                  <Icon name={r.icon} size={16} />
+                  {r.label}
+                  {isActive && (
+                    // One indicator, shared across tabs: it slides to the new tab (layout = transform).
+                    <motion.span
+                      layoutId="tabdeck-indicator"
+                      aria-hidden="true"
+                      className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary shadow-[0_0_12px_var(--color-glow)]"
+                      transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                    />
+                  )}
+                </>
+              )}
             </NavLink>
           </li>
         ))}
@@ -39,20 +50,36 @@ export function BottomNav() {
       aria-label="Primary"
       className="glass safe-bottom fixed inset-x-0 bottom-0 z-40 rounded-none border-x-0 border-b-0 bg-bg/85 sm:hidden"
     >
-      <ul className="flex overflow-x-auto">
+      {/* Every tab fits a 360px phone: 8 equal columns, no hidden horizontal scroll. */}
+      <ul
+        className="grid"
+        style={{ gridTemplateColumns: `repeat(${ROUTES.length}, minmax(0, 1fr))` }}
+      >
         {ROUTES.map((r) => (
-          <li key={r.path} className="min-w-[4.25rem] flex-1">
+          <li key={r.path} className="min-w-0">
             <NavLink
               to={r.path}
               className={({ isActive }) =>
                 cn(
-                  "flex h-14 flex-col items-center justify-center gap-1 text-[0.7rem] transition-colors",
+                  "relative flex h-14 flex-col items-center justify-center gap-1 text-[0.6rem] leading-none tracking-tight",
                   isActive ? "text-primary" : "text-ink-muted",
                 )
               }
             >
-              <Icon name={r.icon} size={20} />
-              {r.label}
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="bottomnav-indicator"
+                      aria-hidden="true"
+                      className="absolute inset-x-1.5 inset-y-1.5 rounded-xl bg-primary-soft"
+                      transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                    />
+                  )}
+                  <Icon name={r.icon} size={18} className="relative" />
+                  <span className="relative max-w-full truncate">{r.label}</span>
+                </>
+              )}
             </NavLink>
           </li>
         ))}

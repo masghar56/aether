@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { animate, motion } from "framer-motion";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useConfig, useGasPrice, useReadContract } from "wagmi";
@@ -10,6 +11,7 @@ import { ConnectModal } from "@/components/wallet/ConnectModal";
 import { testTokenAbi } from "@/generated/abis";
 import { useChainDeployment } from "@/hooks/useChainDeployment";
 import { useChainStatus } from "@/hooks/useChainStatus";
+import { useMotionLevel } from "@/hooks/useMotionPrefs";
 import { usePoolPrices } from "@/hooks/usePoolPrices";
 import { useSwapQuote } from "@/hooks/useSwapQuote";
 import { useSwitchToChain } from "@/hooks/useSwitchToChain";
@@ -65,6 +67,11 @@ export function SwapWidget() {
   const [mode, setMode] = useState<TradeMode>("exactIn");
   const [typed, setTyped] = useState("");
   const [maxReserve, setMaxReserve] = useState<bigint | undefined>();
+  // Reverse animation: the button turns 180° per flip; the two fields trade places (transform).
+  const [flips, setFlips] = useState(0);
+  const payRef = useRef<HTMLDivElement>(null);
+  const receiveRef = useRef<HTMLDivElement>(null);
+  const motionLevel = useMotionLevel();
   const [selecting, setSelecting] = useState<Side | undefined>();
   const [acceptedKey, setAcceptedKey] = useState<string | undefined>();
   const [approvalKind, setApprovalKind] = useState<ApprovalKind>("exact");
@@ -205,6 +212,16 @@ export function SwapWidget() {
   }
 
   function flip() {
+    const top = payRef.current;
+    const bottom = receiveRef.current;
+    if (top && bottom && motionLevel !== "none") {
+      // Same DOM nodes, swapped content: each starts where the other was and springs home.
+      const d = bottom.offsetTop - top.offsetTop;
+      const spring = { type: "spring", stiffness: 520, damping: 40, mass: 0.8 } as const;
+      void animate(top, { y: [d, 0] }, spring);
+      void animate(bottom, { y: [-d, 0] }, spring);
+    }
+    setFlips((n) => n + 1);
     setIds(([a, b]) => [b, a]);
     setMode((m) => (m === "exactIn" ? "exactOut" : "exactIn"));
     setMaxReserve(undefined);
@@ -332,41 +349,53 @@ export function SwapWidget() {
       </div>
 
       <div className="relative flex flex-col gap-1.5">
-        <TokenAmountField
-          label="You pay"
-          token={tokenIn}
-          value={inValue}
-          onChange={(v) => onAmount("in", v)}
-          onTokenClick={() => setSelecting("in")}
-          balance={balanceIn}
-          onMax={onMax}
-          computing={computing && mode === "exactOut"}
-          disabled={disabledFields}
-          note={
-            maxReserve !== undefined && tokenIn?.kind === "native"
-              ? `Leaves ${formatTokenAmount(maxReserve, 18)} ${tokenIn.symbol} for gas`
-              : undefined
-          }
-        />
+        <div ref={payRef}>
+          <TokenAmountField
+            label="You pay"
+            derived={mode === "exactOut"}
+            token={tokenIn}
+            value={inValue}
+            onChange={(v) => onAmount("in", v)}
+            onTokenClick={() => setSelecting("in")}
+            balance={balanceIn}
+            onMax={onMax}
+            computing={computing && mode === "exactOut"}
+            disabled={disabledFields}
+            note={
+              maxReserve !== undefined && tokenIn?.kind === "native"
+                ? `Leaves ${formatTokenAmount(maxReserve, 18)} ${tokenIn.symbol} for gas`
+                : undefined
+            }
+          />
+        </div>
         <button
           type="button"
           aria-label="Swap direction"
           onClick={flip}
           disabled={disabledFields}
-          className="absolute top-1/2 left-1/2 z-10 flex size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-xl border border-line bg-bg-raised text-ink-muted transition-colors hover:border-primary/50 hover:text-primary"
+          className="press absolute top-1/2 left-1/2 z-10 -mt-5 -ml-5 flex size-10 items-center justify-center rounded-xl border border-line bg-bg-raised text-ink-muted hover:border-primary/50 hover:text-primary"
         >
-          <Icon name="swap" className="rotate-90" />
+          <motion.span
+            className="flex"
+            animate={{ rotate: flips * 180 }}
+            transition={{ type: "spring", stiffness: 420, damping: 24 }}
+          >
+            <Icon name="swap" className="rotate-90" />
+          </motion.span>
         </button>
-        <TokenAmountField
-          label="You receive"
-          token={tokenOut}
-          value={outValue}
-          onChange={(v) => onAmount("out", v)}
-          onTokenClick={() => setSelecting("out")}
-          balance={tokenOut ? balances.get(tokenOut.id) : undefined}
-          computing={computing && mode === "exactIn"}
-          disabled={disabledFields}
-        />
+        <div ref={receiveRef}>
+          <TokenAmountField
+            label="You receive"
+            derived={mode === "exactIn"}
+            token={tokenOut}
+            value={outValue}
+            onChange={(v) => onAmount("out", v)}
+            onTokenClick={() => setSelecting("out")}
+            balance={tokenOut ? balances.get(tokenOut.id) : undefined}
+            computing={computing && mode === "exactIn"}
+            disabled={disabledFields}
+          />
+        </div>
       </div>
 
       <div className="mt-4 flex flex-col gap-3">

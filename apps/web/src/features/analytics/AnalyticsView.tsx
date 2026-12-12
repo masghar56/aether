@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useBlockNumber } from "wagmi";
 import { Icon } from "@/components/ui/Icon";
 import { Panel } from "@/components/ui/Panel";
+import { CountUp } from "@/components/ui/CountUp";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TimeSeriesChart } from "@/components/ui/TimeSeriesChart";
 import { useChainDeployment } from "@/hooks/useChainDeployment";
@@ -139,10 +140,24 @@ export function AnalyticsView() {
   const cov = history?.stats.coverage;
   const window = cov ? (cov.full ? "24h" : cov.label) : undefined;
 
-  const stat = (label: string, value: string | undefined, note: string | undefined) => (
-    <div className="rounded-2xl border border-line bg-panel px-4 py-3">
+  // A number counts to new values; a string (e.g. "unknown") is shown as is.
+  const stat = (
+    label: string,
+    value: string | { n: number; fmt: (v: number) => string } | undefined,
+    note: string | undefined,
+  ) => (
+    <div className="lift rounded-2xl border border-line bg-panel px-4 py-3">
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="num mt-1 text-2xl">{value ?? <Skeleton className="h-7 w-20" />}</dd>
+      <dd className="num mt-1 text-2xl">
+        {value === undefined ? (
+          // One text-2xl line, about as wide as "$125.84K": no jump when it arrives.
+          <Skeleton className="h-8 w-[7ch] align-bottom" />
+        ) : typeof value === "string" ? (
+          value
+        ) : (
+          <CountUp value={value.n} text={value.fmt(value.n)} format={value.fmt} />
+        )}
+      </dd>
       {note && <p className="mt-1 text-xs text-ink-subtle">{note}</p>}
     </div>
   );
@@ -175,15 +190,19 @@ export function AnalyticsView() {
       <dl className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="Protocol stats">
         {stat(
           "TVL",
-          computed?.tvlNow !== undefined ? usdFmt(computed.tvlNow) : undefined,
+          computed?.tvlNow !== undefined ? { n: computed.tvlNow, fmt: usdFmt } : undefined,
           "now, from current reserves",
         )}
         {stat(
           "Volume",
-          history ? usdFmt(history.stats.volume24hUsd) : undefined,
+          history ? { n: history.stats.volume24hUsd, fmt: usdFmt } : undefined,
           window && `${window}${cov && !cov.full ? " (deployment is newer than a day)" : ""}`,
         )}
-        {stat("Fees (0.30%)", history ? usdFmt(history.stats.fees24hUsd) : undefined, window)}
+        {stat(
+          "Fees (0.30%)",
+          history ? { n: history.stats.fees24hUsd, fmt: usdFmt } : undefined,
+          window,
+        )}
         {stat(
           "Trades",
           history ? formatCompact(history.stats.trades24h) : undefined,
@@ -277,22 +296,22 @@ export function AnalyticsView() {
           <p className="px-4 pb-4 text-sm text-ink-muted">No swaps on this chain yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-sm">
+            <table className="w-full text-sm sm:min-w-[40rem]">
               <thead className="border-y border-line text-xs text-ink-muted">
                 <tr>
-                  <th scope="col" className="px-4 py-2 text-left font-medium">
+                  <th scope="col" className="hidden px-4 py-2 text-left font-medium sm:table-cell">
                     Trader
                   </th>
                   <th scope="col" className="px-4 py-2 text-left font-medium">
                     Pool
                   </th>
                   <th scope="col" className="px-4 py-2 text-right font-medium">
-                    In
+                    In<span className="sm:hidden"> → out</span>
                   </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium">
+                  <th scope="col" className="hidden px-4 py-2 text-right font-medium sm:table-cell">
                     Out
                   </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium">
+                  <th scope="col" className="hidden px-4 py-2 text-right font-medium sm:table-cell">
                     When
                   </th>
                 </tr>
@@ -302,8 +321,8 @@ export function AnalyticsView() {
                   const txHref = r.tx ? explorerTxUrl(dep.chainId, r.tx) : undefined;
                   const who = r.trader ? explorerAddressUrl(dep.chainId, r.trader) : undefined;
                   return (
-                    <tr key={r.id} className="border-b border-line/60">
-                      <td className="num px-4 py-2">
+                    <tr key={r.id} className="lift-row border-b border-line/60">
+                      <td className="num hidden px-4 py-2 sm:table-cell">
                         {r.trader ? (
                           who ? (
                             <a
@@ -321,14 +340,23 @@ export function AnalyticsView() {
                           <span className="text-ink-subtle">unknown</span>
                         )}
                       </td>
-                      <td className="px-4 py-2">{r.pairLabel}</td>
+                      {/* Phones: two columns (pool + time / in → out); the rest is sm+. */}
+                      <td className="px-4 py-2">
+                        {r.pairLabel}
+                        <span className="block text-xs text-ink-muted sm:hidden">
+                          {formatTimeAgo(r.time * 1000)}
+                        </span>
+                      </td>
                       <td className="num px-4 py-2 text-right">
                         {formatTokenAmount(r.amountIn, r.decimalsIn)} {r.symbolIn}
+                        <span className="block text-ink-muted sm:hidden">
+                          → {formatTokenAmount(r.amountOut, r.decimalsOut)} {r.symbolOut}
+                        </span>
                       </td>
-                      <td className="num px-4 py-2 text-right">
+                      <td className="num hidden px-4 py-2 text-right sm:table-cell">
                         {formatTokenAmount(r.amountOut, r.decimalsOut)} {r.symbolOut}
                       </td>
-                      <td className="px-4 py-2 text-right text-ink-muted">
+                      <td className="hidden px-4 py-2 text-right text-ink-muted sm:table-cell">
                         {txHref ? (
                           <a
                             href={txHref}

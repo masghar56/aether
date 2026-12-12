@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
+import { CountUp } from "@/components/ui/CountUp";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TokenIcon } from "@/components/ui/TokenIcon";
 import { ConnectModal } from "@/components/wallet/ConnectModal";
@@ -71,20 +72,30 @@ export function PortfolioView() {
               {!summary.complete && ok.length > 0 ? " (partial)" : ""}
             </p>
             {ok.length === 0 && summary.loading.length > 0 ? (
-              <Skeleton className="mt-1 h-9 w-40" />
+              // One text-4xl line, figure-wide: the total lands without moving anything.
+              <Skeleton className="num block h-10 w-[11ch] text-4xl" />
             ) : (
               <p className="num text-4xl" data-testid="portfolio-total">
-                {formatUsd(summary.total)}
+                <CountUp value={summary.total} text={formatUsd(summary.total)} format={formatUsd} />
               </p>
             )}
           </div>
-          <dl className="grid grid-cols-3 gap-x-6 text-sm">
-            <dt className="text-ink-muted">Tokens</dt>
-            <dt className="text-ink-muted">LP positions</dt>
-            <dt className="text-ink-muted">Pending rewards</dt>
-            <dd className="num">{formatUsd(summary.tokens)}</dd>
-            <dd className="num">{formatUsd(summary.lp)}</dd>
-            <dd className="num">{formatUsd(summary.rewards)}</dd>
+          {/* Stacked label/value rows on phones (the three figures collided at 390px). */}
+          <dl className="grid w-full gap-x-6 gap-y-1 text-sm sm:w-auto sm:grid-cols-3">
+            {(
+              [
+                ["Tokens", summary.tokens],
+                ["LP positions", summary.lp],
+                ["Pending rewards", summary.rewards],
+              ] as const
+            ).map(([label, v]) => (
+              <div key={label} className="flex justify-between gap-4 sm:flex-col sm:gap-0">
+                <dt className="text-ink-muted">{label}</dt>
+                <dd className="num">
+                  <CountUp value={v} text={formatUsd(v)} format={formatUsd} />
+                </dd>
+              </div>
+            ))}
           </dl>
         </div>
         <p className="text-xs text-ink-subtle">
@@ -180,7 +191,7 @@ export function PortfolioView() {
           )}
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[36rem] text-sm">
+          <table className="w-full text-sm sm:min-w-[36rem]">
             <thead className="border-y border-line text-xs text-ink-muted">
               <tr>
                 <th scope="col" className="px-4 py-2 text-left font-medium">
@@ -189,13 +200,13 @@ export function PortfolioView() {
                 <th scope="col" className="px-4 py-2 text-right font-medium">
                   Balance
                 </th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">
+                <th scope="col" className="hidden px-4 py-2 text-right font-medium sm:table-cell">
                   Pool price
                 </th>
                 <th scope="col" className="px-4 py-2 text-right font-medium">
                   Value
                 </th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">
+                <th scope="col" className="hidden px-4 py-2 text-right font-medium sm:table-cell">
                   Share
                 </th>
               </tr>
@@ -209,7 +220,7 @@ export function PortfolioView() {
                 </tr>
               )}
               {visible.map((h) => (
-                <tr key={`${h.chainId}-${h.symbol}`} className="border-b border-line/60">
+                <tr key={`${h.chainId}-${h.symbol}`} className="lift-row border-b border-line/60">
                   <td className="px-4 py-2.5">
                     <span className="flex items-center gap-2">
                       <TokenIcon symbol={h.symbol} size={20} />
@@ -223,11 +234,11 @@ export function PortfolioView() {
                   <td className="num px-4 py-2.5 text-right">
                     {formatTokenAmount(h.balance, h.decimals)}
                   </td>
-                  <td className="num px-4 py-2.5 text-right">
+                  <td className="num hidden px-4 py-2.5 text-right sm:table-cell">
                     {h.price !== undefined ? formatUsd(h.price) : "—"}
                   </td>
                   <td className="num px-4 py-2.5 text-right">{usd(h.value)}</td>
-                  <td className="num px-4 py-2.5 text-right">
+                  <td className="num hidden px-4 py-2.5 text-right sm:table-cell">
                     {formatPercent(share(h.value) * 100, { decimals: 1 })}
                   </td>
                 </tr>
@@ -250,7 +261,7 @@ export function PortfolioView() {
               return (
                 <li
                   key={`${x.chainId}-${x.pair}`}
-                  className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line px-3 py-2 text-sm"
+                  className="lift flex flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-xl border border-line px-3 py-2 text-sm"
                 >
                   <div>
                     <p className="flex items-center gap-2 font-medium">
@@ -270,7 +281,9 @@ export function PortfolioView() {
                       <span className="num">{usd(x.stakedValue)}</span>
                     </p>
                   </div>
-                  <div className="text-right">
+                  {/* Phones: one row under the details (value left, pending right), not a
+                      ragged right-aligned block. */}
+                  <div className="flex w-full items-baseline justify-between gap-3 sm:block sm:w-auto sm:text-right">
                     <p className="num">{usd(x.value)}</p>
                     <p className="text-xs text-ink-muted">
                       Pending{" "}

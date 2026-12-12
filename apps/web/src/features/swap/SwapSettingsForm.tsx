@@ -41,7 +41,7 @@ export function SwapSettingsForm() {
                 aria-pressed={active}
                 onClick={() => s.setSlippageBps(bps)}
                 className={cn(
-                  "num h-10 rounded-[var(--radius-control)] border px-3 text-sm transition-colors",
+                  "num h-10 rounded-[var(--radius-control)] border px-3 text-sm",
                   active
                     ? "border-primary/60 bg-primary-soft text-primary"
                     : "border-line bg-panel text-ink-muted hover:border-line-strong hover:text-ink",

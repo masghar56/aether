@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { formatUnits } from "viem";
+import { useRafLoop } from "@/hooks/useRafLoop";
 import { observePending, pendingEpoch, shownPending, type PendingTicker } from "@/lib/farms/math";
 
 const TICK_MS = 100;
@@ -39,12 +40,16 @@ export function PendingReward(p: {
     setTicker(current);
   }
 
+  // One RAF loop, re-rendering at most every TICK_MS; cancelled on unmount (useRafLoop) and
+  // paused by the browser in background tabs. shownPending never goes backwards in an epoch.
   const ticking = p.ratePerBlock > 0n;
-  useEffect(() => {
-    if (!ticking) return;
-    const id = setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => clearInterval(id);
-  }, [ticking]);
+  const lastSet = useRef(0);
+  useRafLoop(() => {
+    const t = Date.now();
+    if (t - lastSet.current < TICK_MS) return;
+    lastSet.current = t;
+    setNow(t);
+  }, ticking);
 
   const value = shownPending(current, Math.max(now, p.readAtMs));
   const [whole, frac = ""] = formatUnits(value, p.decimals).split(".");

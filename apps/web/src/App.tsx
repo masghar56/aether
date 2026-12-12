@@ -2,6 +2,7 @@ import { useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router";
 import { WagmiProvider } from "wagmi";
+import { AmbientBackground } from "@/components/ambient/AmbientBackground";
 import { MotionProvider } from "@/components/motion/MotionProvider";
 import { NoDeployments } from "@/components/NoDeployments";
 import { Toaster } from "@/components/ui/Toaster";
@@ -36,6 +37,7 @@ function Shell() {
 export default function App() {
   return (
     <MotionProvider>
+      <AmbientBackground />
       <Shell />
     </MotionProvider>
   );

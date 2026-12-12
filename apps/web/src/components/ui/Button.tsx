@@ -16,7 +16,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-primary-ink hover:bg-primary-strong shadow-[0_0_24px_-8px_var(--color-glow)] disabled:shadow-none",
+    "sheen bg-primary text-primary-ink hover:bg-primary-strong shadow-[0_0_24px_-8px_var(--color-glow)] disabled:shadow-none",
   ghost: "bg-panel text-ink border border-line hover:bg-panel-hover hover:border-line-strong",
   danger: "bg-negative-soft text-negative border border-negative/30 hover:bg-negative/20",
 };
@@ -49,7 +49,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        "inline-flex select-none items-center justify-center rounded-[var(--radius-control)] font-medium whitespace-nowrap transition-colors",
+        "press inline-flex select-none items-center justify-center rounded-[var(--radius-control)] font-medium whitespace-nowrap",
         "disabled:cursor-not-allowed disabled:opacity-50",
         VARIANTS[variant],
         SIZES[size],

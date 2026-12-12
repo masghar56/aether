@@ -20,7 +20,7 @@
 
   --color-ink: #e7ecf7;
   --color-ink-muted: #95a0b8;
-  --color-ink-subtle: #5e6880;
+  --color-ink-subtle: #737d95; /* ≥ 4.5:1 on bg (was #5e6880, 3.6:1) */
 
   --color-primary: #22e0c8;
   --color-primary-strong: #5cf0dc;
@@ -46,17 +46,9 @@
     0 24px 60px -24px rgb(0 0 0 / 0.75);
   --shadow-glow: 0 0 0 1px var(--color-glow), 0 0 24px -4px var(--color-glow);
 
-  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-spin: spin 0.8s linear infinite;
 
-  @keyframes shimmer {
-    0% {
-      background-position: 200% 0;
-    }
-    100% {
-      background-position: -200% 0;
-    }
-  }
   @keyframes spin {
     to {
       transform: rotate(360deg);
@@ -99,11 +91,8 @@
   body {
     font-family: var(--font-sans);
     color: var(--color-ink);
-    background:
-      radial-gradient(60rem 40rem at 85% -10%, rgb(123 108 255 / 0.13), transparent 60%),
-      radial-gradient(50rem 36rem at -10% 10%, rgb(34 224 200 / 0.09), transparent 60%),
-      var(--color-bg);
-    background-attachment: fixed;
+    /* Transparent: the ambient layer (AmbientBackground, z −10) paints the world. */
+    background: transparent;
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible {
@@ -112,6 +101,236 @@
   }
   ::selection {
     background: var(--color-primary-soft);
+  }
+}
+
+/*
+ * ── Motion (phase 11) ──────────────────────────────────────────────────────────────────────
+ * Rules: animate transform and opacity only; UI feedback < 300 ms; only ambient loops run
+ * longer. html[data-motion] is "full" | "functional" (Reduce effects) | "none" (OS setting),
+ * set by AmbientBackground. Ambient loops run only at "full".
+ */
+
+/* Static fallback (reduced motion / Reduce effects): the old body gradient. */
+.ambient-static {
+  background:
+    radial-gradient(60rem 40rem at 85% -10%, rgb(123 108 255 / 0.13), transparent 60%),
+    radial-gradient(50rem 36rem at -10% 10%, rgb(34 224 200 / 0.09), transparent 60%);
+}
+
+/* Aurora: soft gradients (no filter: blur) drifting on transform only, 50–80 s per cycle. */
+.aurora {
+  position: absolute;
+  width: 75vmax;
+  height: 75vmax;
+  border-radius: 50%;
+  will-change: transform;
+  animation: aurora-drift 56s ease-in-out infinite alternate;
+}
+.aurora-a {
+  top: -38vmax;
+  left: -28vmax;
+  background: radial-gradient(closest-side, rgb(34 224 200 / 0.11), transparent);
+}
+.aurora-b {
+  top: -30vmax;
+  right: -30vmax;
+  background: radial-gradient(closest-side, rgb(123 108 255 / 0.14), transparent);
+  animation-duration: 71s;
+  animation-direction: alternate-reverse;
+}
+.aurora-c {
+  bottom: -45vmax;
+  left: 20vw;
+  background: radial-gradient(closest-side, rgb(80 120 255 / 0.07), transparent);
+  animation-duration: 83s;
+}
+/* Under a modal the world holds still (its blurred backdrop would re-blur every frame). */
+html[data-modals] .aurora,
+html[data-modals] .sheen::after {
+  animation-play-state: paused;
+}
+@keyframes aurora-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(8vw, 6vh, 0) scale(1.15);
+  }
+}
+
+.scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.014) 0 1px,
+    transparent 1px 3px
+  );
+}
+.vignette {
+  background: radial-gradient(ellipse at 50% 40%, transparent 55%, rgb(0 0 0 / 0.5) 100%);
+}
+
+/* Primary CTA: a slow sheen sweep (ambient, "full" only) and a press that scales. */
+.sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.32) 50%,
+    transparent 62%
+  );
+  transform: translateX(-130%);
+  animation: sheen 6s ease-in-out 1.5s infinite;
+}
+.sheen:disabled::after,
+html:not([data-motion="full"]) .sheen::after {
+  display: none;
+}
+@keyframes sheen {
+  0% {
+    transform: translateX(-130%);
+  }
+  28%,
+  100% {
+    transform: translateX(130%);
+  }
+}
+.press {
+  transition: transform 140ms var(--ease-out);
+}
+.press:not(:disabled):active {
+  transform: scale(0.965);
+}
+
+/* Cards and rows: 1px lift + a border glow faded in on a pseudo-element (opacity only). */
+.lift {
+  position: relative;
+  transition: transform 180ms var(--ease-out);
+}
+.lift::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 1px var(--color-glow),
+    0 0 20px -6px var(--color-glow);
+  opacity: 0;
+  transition: opacity 180ms var(--ease-out);
+}
+.lift:hover {
+  transform: translateY(-1px);
+}
+.lift:hover::before {
+  opacity: 1;
+}
+
+/*
+ * 60 fps rule (measured, see CLAUDE.md): backdrop-filter re-blurs every frame when anything
+ * animates behind it. With the starfield + aurora on (motion "full"), every glass surface was
+ * re-blurring each frame: 27 fps on Analytics/Farms in Chromium, 60 fps with the blur off.
+ * So at "full" the panels drop the blur and get a slightly more opaque fill instead; the blur
+ * comes back whenever the background is static (Reduce effects / reduced motion).
+ */
+html[data-motion="full"] .glass,
+html[data-motion="full"] .ambient-opaque {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-motion="full"] .glass {
+  background: linear-gradient(180deg, rgb(16 21 38 / 0.86), rgb(10 14 26 / 0.8));
+}
+html[data-motion="full"] .ambient-opaque {
+  background-color: rgb(5 7 14 / 0.92);
+}
+
+/* Table rows can't carry a pseudo-element (it becomes a cell): lift + an un-animated glow line. */
+.lift-row {
+  transition: transform 180ms var(--ease-out);
+}
+.lift-row:hover {
+  transform: translateY(-1px);
+}
+.lift-row:hover > td {
+  box-shadow:
+    inset 0 1px 0 var(--color-glow),
+    inset 0 -1px 0 var(--color-glow);
+}
+
+/* Loading placeholder: a highlight sliding on transform (not background-position). */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-panel-strong);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(150 170 255 / 0.1), transparent);
+  transform: translateX(-100%);
+  animation: shimmer-x 1.4s ease-in-out infinite;
+}
+@keyframes shimmer-x {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Route enter: the page fades in and its top-level panels rise in a short stagger (< 300 ms).
+   "backwards" fill only: at rest nothing is held at opacity 0. */
+.route-enter {
+  animation: fade-in 180ms var(--ease-out) backwards;
+}
+.route-enter > * > * {
+  animation: rise 220ms var(--ease-out) backwards;
+}
+.route-enter > * > *:nth-child(2) {
+  animation-delay: 25ms;
+}
+.route-enter > * > *:nth-child(3) {
+  animation-delay: 50ms;
+}
+.route-enter > * > *:nth-child(n + 4) {
+  animation-delay: 75ms;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Failure: one decisive shake. */
+.shake {
+  animation: shake 280ms var(--ease-out);
+}
+@keyframes shake {
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
   }
 }
 

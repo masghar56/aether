@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  AreaSeries,
   ColorType,
   createChart,
+  createSeriesMarkers,
+  CrosshairMode,
   HistogramSeries,
-  LineSeries,
+  LineStyle,
   type IChartApi,
   type UTCTimestamp,
 } from "lightweight-charts";
@@ -19,6 +22,14 @@ function canvasSupported(): boolean {
   }
 }
 
+/** "#22e0c8" + alpha → "rgba(…)" (the canvas needs concrete colours; tokens stay the source). */
+function withAlpha(hex: string, a: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m?.[1]) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
 /** Theme tokens as concrete colours (the canvas can't resolve var()). */
 function token(name: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
@@ -27,7 +38,8 @@ function token(name: string, fallback: string): string {
 }
 
 /**
- * A lightweight-charts time series: a line (TVL) or histogram (volume). Sparse data gets point
+ * A lightweight-charts time series: an area (TVL, gradient fill) or histogram (volume), on a
+ * faint grid, with the last point emphasised and a soft magnet crosshair. Sparse data gets point
  * markers so four points look like four points, not a confident line. The caption under it is
  * the caller's (describeSeries), which states how much history there is.
  */
@@ -53,7 +65,9 @@ export function TimeSeriesChart(p: {
     try {
       const ink = token("--color-ink-muted", "#9aa3b2");
       const line = token("--color-line", "#2a3140");
-      const primary = token("--color-primary", "#7c9cff");
+      const primary = token("--color-primary", "#22e0c8");
+      const secondary = token("--color-secondary", "#7b6cff");
+      const faint = withAlpha(token("--color-ink-muted", "#95a0b8"), 0.06);
       chart = createChart(el, {
         height,
         autoSize: true,
@@ -63,7 +77,12 @@ export function TimeSeriesChart(p: {
           fontFamily: "IBM Plex Mono, monospace",
           attributionLogo: false,
         },
-        grid: { vertLines: { visible: false }, horzLines: { color: line } },
+        grid: { vertLines: { color: faint }, horzLines: { color: faint } },
+        crosshair: {
+          mode: CrosshairMode.Magnet,
+          vertLine: { color: line, style: LineStyle.Solid, labelBackgroundColor: secondary },
+          horzLine: { color: line, style: LineStyle.Dotted, labelBackgroundColor: secondary },
+        },
         rightPriceScale: { borderVisible: false },
         timeScale: {
           borderVisible: false,
@@ -75,22 +94,34 @@ export function TimeSeriesChart(p: {
         handleScale: false,
       });
       const data = points.map((x) => ({ time: x.time as UTCTimestamp, value: x.value }));
+      const last = data[data.length - 1];
       if (kind === "line") {
-        const s = chart.addSeries(LineSeries, {
-          color: primary,
+        const s = chart.addSeries(AreaSeries, {
+          lineColor: primary,
+          topColor: withAlpha(primary, 0.28),
+          bottomColor: withAlpha(primary, 0),
           lineWidth: 2,
           pointMarkersVisible: sparse,
+          crosshairMarkerRadius: 4,
+          crosshairMarkerBorderColor: primary,
           priceLineVisible: false,
-          lastValueVisible: false,
+          lastValueVisible: true,
         });
         s.setData(data);
+        // The latest point, emphasised: a larger marker on top of the line.
+        if (last) {
+          createSeriesMarkers(s, [
+            { time: last.time, position: "inBar", shape: "circle", color: primary, size: 0.6 },
+          ]);
+        }
       } else {
         const s = chart.addSeries(HistogramSeries, {
-          color: primary,
+          color: withAlpha(primary, 0.45),
           priceLineVisible: false,
-          lastValueVisible: false,
+          lastValueVisible: true,
         });
-        s.setData(data);
+        // Latest bucket at full strength, the rest muted.
+        s.setData(data.map((d, i) => (i === data.length - 1 ? { ...d, color: primary } : d)));
       }
       chart.timeScale().fitContent();
     } catch {

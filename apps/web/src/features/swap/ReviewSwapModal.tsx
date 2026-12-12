@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
-import { Spinner } from "@/components/ui/Spinner";
+import { DrawnCheck, OrbitLoader } from "@/components/ui/TxStateIcon";
 import { TokenIcon } from "@/components/ui/TokenIcon";
 import { explorerTxUrl } from "@/lib/chainMeta";
 import { formatTokenAmount } from "@/lib/format";
@@ -88,7 +88,7 @@ export function ReviewSwapModal(p: {
 
         {tx.phase === "signing" && (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <Spinner className="size-8 text-primary" label="Waiting for your wallet" />
+            <OrbitLoader size={32} className="text-primary" label="Waiting for your wallet" />
             <p className="text-ink-muted">{tx.summary}</p>
             <p className="text-sm text-ink-subtle">
               Approve the transaction in your wallet to continue.
@@ -98,7 +98,7 @@ export function ReviewSwapModal(p: {
 
         {tx.phase === "pending" && (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <Spinner className="size-8 text-secondary" label="Waiting for confirmation" />
+            <OrbitLoader size={32} className="text-secondary" label="Waiting for confirmation" />
             <p className="text-ink-muted">{tx.summary}</p>
             <p className="text-sm text-ink-subtle">Sent. Waiting for it to be mined…</p>
             <ExplorerLink chainId={p.chainId} hash={tx.hash} />
@@ -108,7 +108,7 @@ export function ReviewSwapModal(p: {
         {tx.phase === "confirmed" && (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
             <span className="flex size-12 items-center justify-center rounded-full bg-primary-soft text-primary">
-              <Icon name="check" size={26} />
+              <DrawnCheck size={26} />
             </span>
             <p>{tx.summary}</p>
             <ExplorerLink chainId={p.chainId} hash={tx.hash} />
@@ -120,7 +120,7 @@ export function ReviewSwapModal(p: {
 
         {tx.phase === "failed" && (
           <div className="flex flex-col gap-3">
-            <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">
+            <p role="alert" className="shake rounded-xl bg-negative-soft p-3 text-sm text-negative">
               {tx.error ?? "The swap failed."}
             </p>
             <ExplorerLink chainId={p.chainId} hash={tx.hash} />

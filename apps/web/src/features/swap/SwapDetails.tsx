@@ -1,6 +1,8 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { motion } from "framer-motion";
 import { formatUnits } from "viem";
 import { Icon } from "@/components/ui/Icon";
+import { ImpactBar } from "@/components/ui/ImpactBar";
 import { TokenIcon } from "@/components/ui/TokenIcon";
 import { cn } from "@/lib/cn";
 import { formatPercent, formatTokenAmount } from "@/lib/format";
@@ -104,7 +106,10 @@ export function SwapDetails(p: {
         </Row>
       )}
       <Row label="Price impact">
-        <span className={cn("num", TIER_CLASS[tier])}>{formatPercent(quote.priceImpactPct)}</span>
+        <span className="flex flex-col items-end">
+          <span className={cn("num", TIER_CLASS[tier])}>{formatPercent(quote.priceImpactPct)}</span>
+          <ImpactBar pct={quote.priceImpactPct} />
+        </span>
       </Row>
       <Row label={`LP fee (${LP_FEE_PCT.toFixed(2)}%${hops > 1 ? ` × ${hops} hops` : ""})`}>
         <span className="num">
@@ -112,15 +117,27 @@ export function SwapDetails(p: {
         </span>
       </Row>
       <Row label="Route">
-        <span className="flex flex-wrap items-center justify-end gap-1">
+        {/* Keyed by the route: the line draws in (scaleX) when the route changes, not per block. */}
+        <span key={routeSymbols.join(">")} className="relative flex items-center justify-end gap-4">
+          <motion.span
+            aria-hidden="true"
+            className="absolute inset-x-3 top-1/2 h-px origin-left bg-linear-to-r from-primary/70 to-secondary/70"
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ duration: 0.26, ease: [0.2, 0.8, 0.2, 1] }}
+          />
           {routeSymbols.map((sym, i) => (
-            <Fragment key={`${sym}-${i}`}>
-              {i > 0 && <span className="text-ink-subtle">→</span>}
-              <span className="inline-flex items-center gap-1">
-                <TokenIcon symbol={sym} size={16} />
-                {sym}
-              </span>
-            </Fragment>
+            <motion.span
+              key={`${sym}-${i}`}
+              className="relative inline-flex items-center gap-1 rounded-full border border-line bg-bg-raised py-0.5 pr-2 pl-0.5"
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.16, delay: i * 0.06 }}
+            >
+              {i > 0 && <span className="sr-only">then</span>}
+              <TokenIcon symbol={sym} size={16} />
+              {sym}
+            </motion.span>
           ))}
         </span>
       </Row>

@@ -241,7 +241,11 @@ export function FaucetPanel() {
           const left = s ? secondsUntil(s.readyAt, now) : 0;
           const tx = txs[t.symbol];
           return (
-            <Panel key={t.symbol} aria-label={`${t.symbol} faucet`} className="flex flex-col gap-3">
+            <Panel
+              key={t.symbol}
+              aria-label={`${t.symbol} faucet`}
+              className="lift flex flex-col gap-3"
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <TokenIcon symbol={t.symbol} size={28} />

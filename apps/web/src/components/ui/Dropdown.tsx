@@ -173,7 +173,7 @@ export function Dropdown({
                   item.onSelect();
                 }}
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm outline-none transition-colors",
+                  "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm outline-none",
                   "hover:bg-panel-hover focus-visible:bg-panel-hover focus:bg-panel-hover disabled:cursor-not-allowed disabled:opacity-50",
                   item.tone === "danger" ? "text-negative" : "text-ink",
                   item.selected && "bg-panel-strong",

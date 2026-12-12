@@ -52,7 +52,7 @@ export function WalletButton() {
   return (
     <Dropdown
       ariaLabel={`Account ${truncateAddress(address)}`}
-      triggerClassName="flex h-10 items-center gap-2 rounded-[var(--radius-control)] border border-line bg-panel px-2.5 text-sm transition-colors hover:border-line-strong hover:bg-panel-hover"
+      triggerClassName="flex h-10 items-center gap-2 rounded-[var(--radius-control)] border border-line bg-panel px-2.5 text-sm hover:border-line-strong hover:bg-panel-hover"
       trigger={
         <>
           <TokenIcon symbol={address.slice(2, 6)} size={22} />

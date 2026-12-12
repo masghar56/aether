@@ -198,7 +198,7 @@ export function TokenSelectModal(props: TokenSelectModalProps) {
                   onClick={() => choose(t)}
                   aria-current={selected || undefined}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-panel-hover",
+                    "flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-panel-hover",
                     selected && "bg-panel-strong",
                   )}
                 >

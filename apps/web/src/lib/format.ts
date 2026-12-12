@@ -122,3 +122,11 @@ export function formatGwei(wei: bigint): string {
   if (gwei < 100) return gwei.toFixed(gwei < 10 ? 2 : 1).replace(/\.?0+$/, "");
   return Math.round(gwei).toString();
 }
+
+/** A float in token units back to base units (6 significant decimals are plenty in flight). */
+/** For count-up frames. */
+export function formatTokenFloat(v: number, decimals: number): string {
+  const d = Math.min(decimals, 6);
+  const scaled = BigInt(Math.round(Math.max(0, v) * 10 ** d)) * 10n ** BigInt(decimals - d);
+  return formatTokenAmount(scaled, decimals);
+}

@@ -1,9 +1,12 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { CountUp } from "@/components/ui/CountUp";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TokenIcon } from "@/components/ui/TokenIcon";
 import { cn } from "@/lib/cn";
-import { formatTokenAmount } from "@/lib/format";
+import { useCountUp } from "@/hooks/useCountUp";
+import { useMotionLevel } from "@/hooks/useMotionPrefs";
+import { formatTokenAmount, formatTokenFloat } from "@/lib/format";
 import type { SwapToken } from "@/lib/swap/tokens";
 
 export interface TokenAmountFieldProps {
@@ -21,14 +24,29 @@ export interface TokenAmountFieldProps {
   note?: ReactNode;
   /** This side is derived from the other (liquidity): styled as the follower. */
   follower?: boolean;
+  /** The value is computed (a quote), not typed here: it counts up instead of snapping. */
+  derived?: boolean;
+}
+
+/** Decimal places of a typed/derived amount string, to format frames of a count-up alike. */
+function decimalsOf(v: string): number {
+  const i = v.indexOf(".");
+  return i < 0 ? 0 : Math.min(8, v.length - i - 1);
 }
 
 export function TokenAmountField(p: TokenAmountFieldProps) {
   const id = useId();
+  const [focused, setFocused] = useState(false);
+  const level = useMotionLevel();
+  // Never animate what's being typed: only a derived value, and only while not focused.
+  const numeric = p.value === "" ? 0 : Number(p.value);
+  const tween = useCountUp(numeric, Boolean(p.derived) && !focused && level !== "none");
+  const shownValue =
+    tween === undefined || p.value === "" ? p.value : tween.toFixed(decimalsOf(p.value));
   return (
     <div
       className={cn(
-        "rounded-2xl border bg-bg-raised/50 p-4 transition-colors focus-within:border-primary/40",
+        "rounded-2xl border bg-bg-raised/50 p-4 focus-within:border-primary/40",
         p.follower ? "border-dashed border-line-strong" : "border-line",
       )}
     >
@@ -44,7 +62,10 @@ export function TokenAmountField(p: TokenAmountFieldProps) {
       </div>
       <div className="mt-2 flex items-center gap-3">
         {p.computing && !p.value ? (
-          <Skeleton className="h-9 flex-1" />
+          // Same box as the input (flex-1, one text-3xl line), a figure-sized shimmer inside.
+          <span className="flex min-w-0 flex-1 items-center">
+            <Skeleton className="num h-9 w-[5.5ch] text-3xl" />
+          </span>
         ) : (
           <input
             id={id}
@@ -52,8 +73,10 @@ export function TokenAmountField(p: TokenAmountFieldProps) {
             autoComplete="off"
             placeholder="0"
             disabled={p.disabled}
-            value={p.value}
+            value={shownValue}
             onChange={(e) => p.onChange(e.target.value)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             className={cn(
               "num min-w-0 flex-1 bg-transparent text-3xl outline-none placeholder:text-ink-subtle disabled:cursor-not-allowed",
               p.follower ? "text-ink-muted" : "text-ink",
@@ -64,7 +87,7 @@ export function TokenAmountField(p: TokenAmountFieldProps) {
           type="button"
           onClick={p.onTokenClick}
           disabled={p.disabled}
-          className="flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-panel py-1 pr-3 pl-1.5 font-medium transition-colors hover:border-line-strong hover:bg-panel-hover disabled:cursor-not-allowed disabled:opacity-50"
+          className="press flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-panel py-1 pr-3 pl-1.5 font-medium hover:border-line-strong hover:bg-panel-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {p.token ? (
             <>
@@ -81,7 +104,13 @@ export function TokenAmountField(p: TokenAmountFieldProps) {
         {p.token && p.balance !== undefined && (
           <>
             <span>
-              Balance <span className="num">{formatTokenAmount(p.balance, p.token.decimals)}</span>
+              Balance{" "}
+              <CountUp
+                className="num"
+                value={Number(p.balance) / 10 ** p.token.decimals}
+                text={formatTokenAmount(p.balance, p.token.decimals)}
+                format={(v) => formatTokenFloat(v, p.token?.decimals ?? 18)}
+              />
             </span>
             {p.onMax && p.balance > 0n && (
               <button

@@ -18,12 +18,12 @@ Uniswap-V2-style AMM DEX deployed to 7 EVM testnets, with a React front-end.
 
 ## Stack
 
-| Area      | Choice                                                                                                                                                                                                                                                            |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo  | pnpm 10 workspaces, Node ≥ 20                                                                                                                                                                                                                                     |
-| Contracts | Hardhat 2 (`hardhat@hh2`) + `@nomicfoundation/hardhat-toolbox` (ethers v6, chai, typechain), Solidity 0.8.24 (optimizer 200 runs, evm `paris`), OpenZeppelin 5, dotenv                                                                                            |
-| Web       | Vite 8, React 18, TypeScript, wagmi **v2** + viem 2, TanStack Query 5, react-router **7**, Tailwind v4 (`@tailwindcss/vite`), framer-motion, lightweight-charts, zustand, zod 4, @fontsource (self-hosted fonts); tests: vitest 5 + React Testing Library + jsdom |
-| Quality   | TypeScript 5.9 strict, ESLint 9 flat config (typescript-eslint strict, react-hooks), Prettier 3 (+ solidity plugin)                                                                                                                                               |
+| Area      | Choice                                                                                                                                                                                                                                                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo  | pnpm 10 workspaces, Node ≥ 20                                                                                                                                                                                                                                                                                          |
+| Contracts | Hardhat 2 (`hardhat@hh2`) + `@nomicfoundation/hardhat-toolbox` (ethers v6, chai, typechain), Solidity 0.8.24 (optimizer 200 runs, evm `paris`), OpenZeppelin 5, dotenv                                                                                                                                                 |
+| Web       | Vite 8, React 18, TypeScript, wagmi **v2** + viem 2, TanStack Query 5, react-router **7**, Tailwind v4 (`@tailwindcss/vite`), framer-motion, lightweight-charts, zustand, zod 4, @fontsource (self-hosted fonts); tests: vitest 5 + React Testing Library + jsdom; Playwright (Chromium) for screenshots/motion checks |
+| Quality   | TypeScript 5.9 strict, ESLint 9 flat config (typescript-eslint strict, react-hooks), Prettier 3 (+ solidity plugin)                                                                                                                                                                                                    |
 
 Version pins worth knowing: wagmi is pinned to v2 (v3 exists); react-router is held at 7 (v8 requires React 19); TypeScript is held at 5.9 because
 typescript-eslint doesn't support TS 7 yet; Hardhat is the v2 line (v3 has a different config/plugin model).
@@ -45,6 +45,9 @@ pnpm web dev                # Vite dev server (needs at least one exported deplo
 pnpm web test               # unit (jsdom) + integration (spawns its own hardhat node on :8546 + real deploy)
 pnpm web test:unit          # unit only (fast); test:watch for watch mode
 pnpm web test:integration   # swap against real contracts; AETHER_IT_PORT=<port> if 8546 is taken
+# Browser checks (Playwright Chromium; need `pnpm dev:local` running; `pnpm web exec playwright install chromium` once)
+node apps/web/scripts/screenshots.mjs [--only swap,farms] [--reduced-motion]   # -> docs/screenshots/
+node apps/web/scripts/motion-check.mjs   # canvas animates, reduced motion / Reduce effects, fps per page
 # Deploy pipeline (phase 5). <chain> = local | sepolia | baseSepolia | arbitrumSepolia |
 #                                      optimismSepolia | amoy | bscTestnet | fuji
 pnpm contracts node                       # local chain for deploy:local (separate terminal)
@@ -62,6 +65,7 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
 ├── CLAUDE.md                 # this file — keep current
 ├── README.md                 # Quickstart (dev:local, MetaMask on 31337)
 ├── scripts/                  # dev-local.mjs (pnpm dev:local) + lib/exit-with-parent.cjs
+├── docs/screenshots/         # <page>-desktop|mobile.png from apps/web/scripts/screenshots.mjs (README)
 ├── .env.example              # PRIVATE_KEY, <CHAIN>_RPC_URL ×7, ETHERSCAN_API_KEY, VITE_*
 ├── eslint.config.mjs         # single flat config for the whole repo
 ├── tsconfig.base.json        # strict base, extended by every package
@@ -100,6 +104,7 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
         ├── vite.config.ts    # `@/` → src, envDir = repo root
         ├── vitest.config.ts  # unit tests (jsdom), excludes *.integration.test.*
         ├── vitest.integration.config.ts
+        ├── scripts/          # Playwright: screenshots.mjs (test wallet over the node's RPC), motion-check.mjs
         ├── test-integration/globalSetup.ts  # starts hardhat node :8546, runs the real deploy, provides it
         └── src/
             ├── main.tsx      # fonts + root render
@@ -126,18 +131,21 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             │   ├── ui/       # primitives: Panel, Button, Input, Modal (focus trap), Dropdown (menu),
             │   │             #   Skeleton, Toaster, Tooltip, TokenIcon (generated from symbol), Icon, Spinner,
             │   │             #   TxStatusLine (last tx lifecycle + explorer link), Sparkline,
-            │   │             #   TimeSeriesChart (lightweight-charts line/histogram, text fallback w/o canvas)
+            │   │             #   TimeSeriesChart (lightweight-charts area/histogram, text fallback w/o canvas),
+            │   │             #   CountUp, ImpactBar, TxStateIcon (OrbitLoader, DrawnCheck)
             │   ├── layout/   # AppLayout, TopRail, TabDeck/BottomNav, GasIndicator, SettingsButton, ComingSoon
             │   ├── wallet/   # WalletButton (account menu), ConnectModal (EIP-6963 list, no-wallet state)
             │   ├── chain/    # ChainSwitcher, ChainBanner (+ presentational ChainBannerView), ChainDot
             │   ├── motion/   # MotionProvider (reducedMotion="user"), shared transitions
+            │   ├── ambient/  # AmbientBackground (motion level → starfield + aurora, or static), Starfield
             │   └── RouteErrorBoundary, RootErrorPage, NoDeployments
             ├── hooks/        # useActiveChainId, useChainDeployment, useSwitchToChain, useWalletEvents, useCopy,
             │                 #   useTokenList, useTokenBalances, usePoolPrices, useSwapQuote, useDebouncedValue,
             │                 #   useTxRunner (THE tx lifecycle), useChainStatus, usePairState, usePositions,
             │                 #   usePools (snapshot + log-scan activity with progress), useFarms (per-block user reads),
-            │                 #   useFaucet, usePortfolio (one query per deployed chain)
-            ├── stores/       # zustand: toastStore, swapSettingsStore, tokenPrefsStore (recent + imported tokens),
+            │                 #   useFaucet, usePortfolio (one query per deployed chain),
+            │                 #   useMotionPrefs (useMotionLevel), useCountUp, useRafLoop
+            ├── stores/       # zustand: effectsStore (Reduce effects), toastStore, swapSettingsStore, tokenPrefsStore (recent + imported tokens),
             │                 #   activityStore (all persisted ones go through lib/safeStorage)
             ├── lib/          # chainMeta (pure), deployedChains (from generated), wagmi, queryClient,
             │                 #   chainBanner, format, walletErrors, safeStorage, cn
@@ -157,6 +165,7 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             │   ├── farms/    # PURE: math (share, multiplier, user rate, pending ticker, runway, farmAmount),
             │   │             #   buttonState (stake/unstake/harvest/emergency gate), rows (FarmRow + sort).
             │   │             #   CHAIN: actions (readFarmUser, sendFarmWrite, readFarmOutcome from receipt logs)
+            │   ├── motion/   # PURE: tween (tweenAt, impactBarFraction), starfield (model, DPR cap, counts)
             │   ├── pools/    # PURE: apr, volume (24h aggregation, coverage label, sparkline).
             │   │             #   CHAIN: snapshot (reserves + farm), scan (chunked Swap/Sync getLogs + cache)
             │   ├── tx.ts     # simulateAndSend: the only way contract writes are sent
@@ -243,7 +252,12 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
       per-chain breakdown, unavailable ≠ $0), tokens + native, LP split wallet/staked with pending AETH,
       allocation bar, activity with on-chain status + clear; analytics stats with their real windows,
       TVL/volume charts (lightweight-charts) that say how few points they have, top pools, live swap feed
-- [ ] **11 — Animation pass** (framer-motion)
+- [x] **11 — Animation + visual pass**: first real-browser pass (Playwright screenshots of every
+      page at 1440/390, fixes below); starfield canvas + aurora/scanlines/vignette; CTA sheen + press,
+      card/row lift, spring swap flip, count-ups, figure-shaped skeletons, drawn route line, impact bar,
+      orbit/check/shake tx states, sliding nav indicators, modal/toast motion, area charts, route
+      stagger; prefers-reduced-motion + persisted "Reduce effects"; 60 fps measured. 156 contract,
+      246 unit, 36 integration tests
 - [ ] **12 — README + polish**
 
 ## Notes / gotchas
@@ -492,6 +506,29 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
   - The analytics page re-scans on new blocks, throttled to every 10 s (incremental from the cache).
   - Activity: all deployed chains' local history; each row's receipt is re-read (block + status, or "not
     found"); pending entries are settled in the store. "Clear history" only clears localStorage.
+- **Phase 11 (motion + visual) rules**:
+  - **Motion level** (`useMotionLevel`, mirrored to `html[data-motion]` by AmbientBackground): `full`;
+    `functional` = Settings → "Reduce effects" (`aether.effects`): no canvas, no ambient loops (aurora,
+    sheen), UI transitions kept; `none` = prefers-reduced-motion: nothing moves, static gradient.
+    framer-motion follows the OS via MotionConfig; CSS via the reduced-motion block; canvas and
+    count-ups check the level. Verified in Chromium by `motion-check.mjs`, not only in jsdom.
+  - Animate **transform and opacity only** (no width/height/top/left, no colour transitions:
+    `transition-colors` was removed). Fills and reveals use the two-layer translate trick
+    (ImpactBar, DrawnCheck); glows are pseudo-elements fading in. UI feedback < 300 ms; only
+    ambient loops and loaders run longer. Table rows use `lift-row` (a pseudo-element on `<tr>`
+    becomes a table cell and shifts the row; seen in the screenshots).
+  - Every RAF loop goes through `useRafLoop` or cancels in its effect cleanup; tests assert nothing
+    is pending after unmount (`test/fakeRaf.ts`). The starfield also stops when the tab is hidden,
+    the canvas is offscreen, or a modal is open (`html[data-modals]`, set by Modal).
+  - `CountUp`/`useCountUp`: at rest it renders the caller's exact text; frames stay between the value
+    on screen and the target. Never on a focused input (TokenAmountField `derived` + not focused) and
+    never on the farm reward ticker (`PendingReward`, its own never-backwards logic, now on RAF).
+  - **60 fps budget (measured in headless Chromium):** `backdrop-filter` re-blurs every frame when
+    anything animates behind it: 27 fps on Analytics/Farms with blurred glass over the starfield +
+    aurora, 60 with either removed. So at `full` the glass panels/header drop the blur for a more
+    opaque fill (index.css); blur returns when the background is static. A modal pauses the
+    starfield, aurora and sheen (24 → 60 fps). Re-run `motion-check.mjs` after visual changes.
+  - Skeletons are sized like the figure (line height + `ch` width) and shimmer on transform.
 - **Run Prettier from the repo root** (`pnpm format` or `pnpm exec prettier --write apps/web/src` from root).
   From inside `apps/web` it doesn't see the root `.prettierignore` and reformats `src/generated/`.
 - **Integration test accounts** (one hardhat dev account per file, so files can't interfere):

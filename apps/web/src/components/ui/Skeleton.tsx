@@ -1,15 +1,10 @@
 import { cn } from "@/lib/cn";
 
-/** Loading placeholder. The shimmer stops under prefers-reduced-motion (index.css). */
+/**
+ * Loading placeholder. Size it like the figure it stands in for (same height as the text's line
+ * box, a width in `ch` of that font) so nothing jumps when the real value arrives. The shimmer
+ * slides on transform and stops under prefers-reduced-motion (index.css).
+ */
 export function Skeleton({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "inline-block animate-shimmer rounded-md bg-[length:200%_100%]",
-        "bg-[linear-gradient(90deg,var(--color-panel)_25%,var(--color-panel-hover)_50%,var(--color-panel)_75%)]",
-        className,
-      )}
-    />
-  );
+  return <span aria-hidden="true" className={cn("skeleton inline-block rounded-md", className)} />;
 }

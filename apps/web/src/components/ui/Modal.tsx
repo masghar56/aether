@@ -35,6 +35,10 @@ export function Modal({ open, onClose, title, description, children, className }
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
+    // Open-modal count on <html>: the ambient layer pauses under a modal (its full-screen blur
+    // over a moving canvas would cost ~60% of the frame budget, measured).
+    const root = document.documentElement;
+    root.dataset.modals = String(Number(root.dataset.modals ?? 0) + 1);
 
     const dialog = dialogRef.current;
     if (dialog) (focusableIn(dialog)[0] ?? dialog).focus();
@@ -66,6 +70,9 @@ export function Modal({ open, onClose, title, description, children, className }
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       document.body.style.overflow = overflow;
+      const left = Math.max(0, Number(root.dataset.modals ?? 1) - 1);
+      if (left === 0) delete root.dataset.modals;
+      else root.dataset.modals = String(left);
       previouslyFocused?.focus?.();
     };
   }, [open]);
@@ -74,9 +81,11 @@ export function Modal({ open, onClose, title, description, children, className }
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center sm:p-6">
+          {/* The blur is fixed; fading the blurred layer's opacity ramps the blur in. */}
           <motion.div
             {...fadeIn}
-            className="absolute inset-0 bg-bg/70 backdrop-blur-sm"
+            transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+            className="absolute inset-0 bg-bg/60 backdrop-blur-md"
             onClick={onClose}
             data-testid="modal-backdrop"
           />
@@ -108,7 +117,7 @@ export function Modal({ open, onClose, title, description, children, className }
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="-m-1 rounded-lg p-1 text-ink-muted transition-colors hover:bg-panel-hover hover:text-ink"
+                className="-m-1 rounded-lg p-1 text-ink-muted hover:bg-panel-hover hover:text-ink"
               >
                 <Icon name="close" />
               </button>

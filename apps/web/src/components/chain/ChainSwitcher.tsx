@@ -40,7 +40,7 @@ export function ChainSwitcher() {
           ? `Switching to ${pending.name}`
           : `Network: ${active?.name ?? `${chainLabel(activeId)} (unsupported)`}`
       }
-      triggerClassName="flex h-10 items-center gap-2 rounded-[var(--radius-control)] border border-line bg-panel px-3 text-sm transition-colors hover:border-line-strong hover:bg-panel-hover aria-busy:cursor-wait"
+      triggerClassName="flex h-10 items-center gap-2 rounded-[var(--radius-control)] border border-line bg-panel px-3 text-sm hover:border-line-strong hover:bg-panel-hover aria-busy:cursor-wait"
       trigger={trigger}
       items={DEPLOYED_CHAINS.map((c) => ({
         id: String(c.id),

@@ -326,7 +326,7 @@ export function PoolsTable() {
                 const expanded = open === r.address;
                 return (
                   <Fragment key={r.address}>
-                    <tr className="border-b border-line/60 hover:bg-panel-hover">
+                    <tr className="lift-row border-b border-line/60 hover:bg-panel-hover">
                       <td className="px-3 py-2.5">
                         <button
                           type="button"

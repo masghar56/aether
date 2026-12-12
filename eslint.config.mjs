@@ -39,6 +39,11 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
+    // Playwright scripts: Node, plus functions serialised into the page (browser globals).
+    files: ["apps/web/scripts/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     files: ["packages/contracts/**/*.ts"],
     languageOptions: { globals: { ...globals.node, ...globals.mocha } },
   },

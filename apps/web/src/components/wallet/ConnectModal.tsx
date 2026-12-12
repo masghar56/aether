@@ -52,7 +52,7 @@ export function ConnectModal({ open, onClose }: { open: boolean; onClose: () => 
         disabled={isPending}
         onClick={() => connect({ connector: c })}
         className={cn(
-          "flex w-full items-center gap-3 rounded-xl border border-line bg-panel px-3 py-2.5 text-left transition-colors",
+          "flex w-full items-center gap-3 rounded-xl border border-line bg-panel px-3 py-2.5 text-left",
           "hover:border-line-strong hover:bg-panel-hover disabled:cursor-wait disabled:opacity-60",
         )}
       >

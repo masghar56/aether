@@ -151,7 +151,7 @@ export function FarmCard(p: FarmCardProps) {
   const inactive = row.allocPoint === 0n;
 
   return (
-    <Panel className="flex flex-col gap-4" aria-label={`${row.label} farm`}>
+    <Panel className="lift flex flex-col gap-4" aria-label={`${row.label} farm`}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <TokenIcon symbol={row.sym0} size={24} />

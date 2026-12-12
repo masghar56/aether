@@ -1,5 +1,5 @@
 import { Icon } from "@/components/ui/Icon";
-import { Spinner } from "@/components/ui/Spinner";
+import { TxStateIcon } from "@/components/ui/TxStateIcon";
 import type { TxState } from "@/hooks/useTxRunner";
 import { explorerTxUrl } from "@/lib/chainMeta";
 import { cn } from "@/lib/cn";
@@ -14,17 +14,19 @@ export function TxStatusLine({ tx, chainId }: { tx: TxState; chainId: number }) 
       className={cn(
         "flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-sm",
         tx.phase === "failed"
-          ? "border-negative/30 bg-negative-soft text-negative"
+          ? "shake border-negative/30 bg-negative-soft text-negative"
           : "border-line bg-panel text-ink-muted",
       )}
     >
-      {tx.phase === "signing" || tx.phase === "pending" ? (
-        <Spinner className="mt-0.5 size-4 text-secondary" />
-      ) : tx.phase === "confirmed" ? (
-        <Icon name="check" size={16} className="mt-0.5 text-positive" />
-      ) : (
-        <Icon name="alert" size={16} className="mt-0.5" />
-      )}
+      <TxStateIcon
+        state={
+          tx.phase === "confirmed" ? "confirmed" : tx.phase === "failed" ? "failed" : "pending"
+        }
+        className={cn(
+          "mt-0.5",
+          tx.phase === "confirmed" ? "text-positive" : tx.phase !== "failed" && "text-secondary",
+        )}
+      />
       <div className="min-w-0 flex-1">
         <p className={tx.phase === "failed" ? undefined : "text-ink"}>
           {tx.phase === "signing"
