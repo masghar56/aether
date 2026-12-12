@@ -108,13 +108,16 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             ├── router.tsx    # route objects (exported for tests) + createAppRouter
             ├── routes.ts     # ROUTES: path, label, icon, roadmap phase, summary (drives tabs + stubs)
             ├── pages/        # <Name>Page.tsx route pages (default exports). Real: Swap, Wrap, Liquidity,
-            │                 #   AddLiquidity, RemoveLiquidity, Pools. Stubs: Limit, Farms, Portfolio, Faucet, Analytics
+            │                 #   AddLiquidity, RemoveLiquidity, Pools, Farms. Stubs: Limit (deferred),
+            │                 #   Portfolio, Faucet, Analytics
             ├── features/
             │   └── swap/     # SwapWidget (orchestrator), TokenAmountField, TokenSelectModal, SwapDetails,
             │                 #   PriceImpactNotice, ReviewSwapModal (review + tx lifecycle), RecentActivity,
             │                 #   SwapSettingsForm, useSwapExecution, defaultPair
             │   ├── liquidity/ # AddLiquidityPanel, RemoveLiquidityPanel (permit + fallback), MyPositions
             │   ├── pools/    # PoolsTable (sort, search, expand, sparkline, APR tooltip, coverage label)
+            │   ├── farms/    # FarmsList (funding header, sort, empty state), FarmCard (stake/unstake/harvest,
+            │   │             #   outcome + shortfall), PendingReward (live ticker), EmergencyWithdrawModal
             │   └── wrap/     # WrapPanel (ETH ↔ WETH via WETH9 deposit/withdraw)
             ├── components/
             │   ├── ui/       # primitives: Panel, Button, Input, Modal (focus trap), Dropdown (menu),
@@ -128,7 +131,7 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             ├── hooks/        # useActiveChainId, useChainDeployment, useSwitchToChain, useWalletEvents, useCopy,
             │                 #   useTokenList, useTokenBalances, usePoolPrices, useSwapQuote, useDebouncedValue,
             │                 #   useTxRunner (THE tx lifecycle), useChainStatus, usePairState, usePositions,
-            │                 #   usePools (snapshot + log-scan activity with progress)
+            │                 #   usePools (snapshot + log-scan activity with progress), useFarms (per-block user reads)
             ├── stores/       # zustand: toastStore, swapSettingsStore, tokenPrefsStore (recent + imported tokens),
             │                 #   activityStore (all persisted ones go through lib/safeStorage)
             ├── lib/          # chainMeta (pure), deployedChains (from generated), wagmi, queryClient,
@@ -140,6 +143,9 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             │   ├── liquidity/ # PURE: math (mint/burn/quote mirrors, MINIMUM_LIQUIDITY), calls (add ×2, remove ×4),
             │   │             #   buttonState, urlTokens, findPair. CHAIN: actions (pair state, add, remove,
             │   │             #   signLpPermit, readPositions incl. farm userInfo)
+            │   ├── farms/    # PURE: math (share, multiplier, user rate, pending ticker, runway, farmAmount),
+            │   │             #   buttonState (stake/unstake/harvest/emergency gate), rows (FarmRow + sort).
+            │   │             #   CHAIN: actions (readFarmUser, sendFarmWrite, readFarmOutcome from receipt logs)
             │   ├── pools/    # PURE: apr, volume (24h aggregation, coverage label, sparkline).
             │   │             #   CHAIN: snapshot (reserves + farm), scan (chunked Swap/Sync getLogs + cache)
             │   ├── tx.ts     # simulateAndSend: the only way contract writes are sent
@@ -211,7 +217,13 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
       ETH variant), remove (slider + exact-balance MAX, EIP-2612 permit with approve fallback, receive as ETH),
       positions (wallet + farm-staked), pools table (reserves, TVL, 24h volume/fees from logs with honest
       coverage, approximate farm APR, sparklines), Wrap/Unwrap. 181 unit + 23 integration tests
-- [ ] **9 — Farms + limit orders**
+- [x] **9 — Farms**: farm list (alloc share, multiplier, total/your stake, live pending, sort by APR /
+      your stake, empty state), stake (exact LP approval, exact-balance MAX) / unstake / harvest, emergency
+      withdraw behind a forfeit acknowledgement, add-liquidity link when you hold no LP, funding runway +
+      low/empty warnings, RewardShortfall surfaced in the tx result, approximate APR (block-time + Arbitrum
+      L1 caveat). 201 unit + 30 integration tests.
+      **Limit orders are deferred, not part of phase 9**: they need an on-chain `LimitOrderBook` (plus a
+      keeper to fill orders), which was never built in the contract phases. `/limit` is marked "Deferred".
 - [ ] **9b — Faucet page**: claim the TestToken faucets (1000 per token per 12 h) from the UI
 - [ ] **10 — Portfolio + analytics**: balances, LP positions, charts (lightweight-charts)
 - [ ] **11 — Animation pass** (framer-motion)
@@ -408,11 +420,30 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
     deploy since phase 8; optional, older files show no APR). Arbitrum: L1 cadence, said in the tooltip.
     Nothing staked → "no stakers", not infinity. The tooltip also shows the farm's remaining funded days.
   - `/wrap` (no tab) is linked from the swap button when ETH ↔ WETH is selected.
+- **Phase 9 (farms) rules**:
+  - Pool-level farm numbers come from the shared pools snapshot (`fetchPoolsSnapshot`); per-user reads are
+    `readFarmUser` (userInfo, pendingReward, LP balance, LP allowance **to the farm**). `useFarms` re-reads
+    both on every new block. Farms = deployment pairs (pid = PAIRS index); ad-hoc farm pools aren't listed.
+  - **Pending ticker** (`observePending`/`shownPending`): interpolates at the user's per-block rate
+    (`userRewardPerBlock`, mirrors MasterFarm's flooring) but at most **one block past the last read**
+    (a local node mines only on transactions), and **never goes backwards** within an epoch. The epoch is
+    `amount:rewardDebt`, so a stake/unstake/harvest resets it legitimately.
+  - Stake approves the farm for the exact amount; MAX is the exact balance (`farmAmount` with `isMax`).
+  - Emergency withdraw: modal states the forfeit with the pending amount; confirm is disabled until the
+    checkbox is ticked (`getEmergencyConfirmState`).
+  - **Funding**: `farmRunway` = balance ÷ rewardPerBlock × block time (an upper bound: unharvested rewards
+    are already owed). < 7 days = "low", < 1 block = "empty"; both warn on every card. After each farm tx,
+    `readFarmOutcome` decodes the receipt (Harvest paid, RewardShortfall, EmergencyWithdraw) and the card
+    says what was paid and what was forfeited. `useTxRunner` returns the receipt for this.
+  - New activity kinds: stake, unstake, harvest, emergencyWithdraw. MasterFarm errors have sentences in
+    `lib/swap/errors.ts`.
 - **Run Prettier from the repo root** (`pnpm format` or `pnpm exec prettier --write apps/web/src` from root).
   From inside `apps/web` it doesn't see the root `.prettierignore` and reformats `src/generated/`.
 - **Integration test accounts** (one hardhat dev account per file, so files can't interfere):
   #1 `swap.integration`, #2 `SwapPage.integration`, #3 + #4 (signature-rejecting) `liquidity.integration`,
-  #5 `LiquidityPages.integration`. Use #6+ for new files.
+  #5 `LiquidityPages.integration`, #6 + #7 `farms.integration`. Use #8+ for new files. `farms.integration`
+  also uses #0 (deployer = owner of MasterFarm and AETH) to underfund the farm, and restores the rate and
+  refunds the balance in a `finally`, so later files see the deployed state.
 - **`pnpm dev:local`** (`scripts/dev-local.mjs`, plain Node so it needs no TS loader and no shell): port
   check (names what holds 8545, then exits) → `hardhat node` → poll `eth_chainId` → deploy → export-abis
   `--local` → Vite. Children are spawned as `node <script>`, never through pnpm/a shell. The node runs

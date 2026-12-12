@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { Address, Hash } from "viem";
+import type { Address, Hash, TransactionReceipt } from "viem";
 import { useConfig } from "wagmi";
 import { explorerTxUrl } from "@/lib/chainMeta";
 import { describeSwapError } from "@/lib/swap/errors";
@@ -28,6 +28,10 @@ const NOUN: Record<ActivityKind, string> = {
   removeLiquidity: "Remove liquidity",
   wrap: "Wrap",
   unwrap: "Unwrap",
+  stake: "Stake",
+  unstake: "Unstake",
+  harvest: "Harvest",
+  emergencyWithdraw: "Emergency withdraw",
 };
 
 /** After a confirmed tx every balance, allowance, reserve and position read is stale. */
@@ -62,7 +66,7 @@ export function useTxRunner(chainId: number, account: Address | undefined) {
       summary: string;
       send: () => Promise<Hash>;
       onState: (s: TxState) => void;
-    }): Promise<{ ok: boolean; hash?: Hash }> => {
+    }): Promise<{ ok: boolean; hash?: Hash; receipt?: TransactionReceipt }> => {
       const { kind, summary, onState } = p;
       if (!account) return { ok: false };
       onState({ phase: "signing", summary });
@@ -115,7 +119,7 @@ export function useTxRunner(chainId: number, account: Address | undefined) {
             : { phase: "failed", summary, hash, error: "The transaction was mined but reverted." },
         );
         if (ok) await invalidateChainReads(queryClient);
-        return { ok, hash };
+        return { ok, hash, receipt };
       } catch (e) {
         useToastStore.getState().update(toastId, {
           tone: "error",

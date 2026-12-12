@@ -76,8 +76,8 @@ describe("app shell", () => {
   });
 
   it("still shows honest placeholders for unbuilt pages", async () => {
-    renderApp("/farms");
-    expect(await screen.findByText("Coming in phase 9")).toBeInTheDocument();
+    renderApp("/portfolio");
+    expect(await screen.findByText("Coming in phase 10")).toBeInTheDocument();
     expect(screen.getByText(/has no functionality yet/)).toBeInTheDocument();
   });
 
@@ -99,6 +99,12 @@ describe("app shell", () => {
     ]);
     await user.click(within(desktopNav).getByRole("link", { name: "Pools" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Pools" })).toBeInTheDocument();
+  });
+
+  it("marks limit orders as deferred (no LimitOrderBook contract)", async () => {
+    renderApp("/limit");
+    expect(await screen.findByText("Deferred")).toBeInTheDocument();
+    expect(screen.getByText(/LimitOrderBook/)).toBeInTheDocument();
   });
 
   it("labels the faucet for phase 9b, and /bridge no longer exists", async () => {

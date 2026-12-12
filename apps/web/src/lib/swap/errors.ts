@@ -51,6 +51,14 @@ const MESSAGES: Record<string, string> = {
   AetherERC20__PermitExpired: "The LP permit signature expired. Sign again.",
   AetherERC20__InsufficientAllowance: "The router isn't approved to move these LP tokens yet.",
   AetherERC20__InsufficientBalance: "You don't hold that many LP tokens.",
+  // Farm (phase 9)
+  MasterFarm__InsufficientStake: "You have less LP staked in this farm than that amount.",
+  MasterFarm__InvalidPool: "This farm pool doesn't exist on this chain.",
+  MasterFarm__DuplicatePool: "This LP token already has a farm pool.",
+  MasterFarm__RewardTokenNotAllowed: "The reward token can't be staked in its own farm.",
+  MasterFarm__ZeroAddress: "An address passed to the farm is empty.",
+  ReentrancyGuardReentrantCall: "The farm is busy with another operation. Try again.",
+  SafeERC20FailedOperation: "A token transfer to or from the farm failed.",
 };
 
 /** One readable sentence for any swap/approve/quote failure. */

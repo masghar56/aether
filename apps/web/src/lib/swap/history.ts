@@ -10,6 +10,10 @@ export const ACTIVITY_KINDS = [
   "removeLiquidity",
   "wrap",
   "unwrap",
+  "stake",
+  "unstake",
+  "harvest",
+  "emergencyWithdraw",
 ] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 

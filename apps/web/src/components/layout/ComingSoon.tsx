@@ -8,7 +8,12 @@ import { getRoute } from "@/routes";
  */
 export function ComingSoon({ path }: { path: string }) {
   const route = getRoute(path);
-  const badge = route.phase === null ? null : `Coming in phase ${route.phase}`;
+  const badge =
+    route.phase === null
+      ? null
+      : route.phase === "deferred"
+        ? "Deferred"
+        : `Coming in phase ${route.phase}`;
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">

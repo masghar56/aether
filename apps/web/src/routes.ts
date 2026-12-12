@@ -4,7 +4,10 @@ export interface RouteDef {
   readonly path: `/${string}`;
   readonly label: string;
   readonly icon: IconName;
-  /** Roadmap phase that builds it ("7", "9b"…); null once it's built. */
+  /**
+   * Roadmap phase that builds it ("7", "9b"…); "deferred" when it isn't scheduled (it needs a
+   * contract that doesn't exist yet); null once it's built.
+   */
   readonly phase: string | null;
   /** What the page will do, shown on its placeholder. */
   readonly summary: string;
@@ -23,8 +26,9 @@ export const ROUTES: readonly RouteDef[] = [
     path: "/limit",
     label: "Limit",
     icon: "limit",
-    phase: "9",
-    summary: "Limit orders: set a target price and let the order fill when the pool reaches it.",
+    phase: "deferred",
+    summary:
+      "Limit orders need an on-chain order book (a LimitOrderBook contract), which hasn't been built. They're deferred until it is.",
   },
   {
     path: "/liquidity",
@@ -44,7 +48,7 @@ export const ROUTES: readonly RouteDef[] = [
     path: "/farms",
     label: "Farms",
     icon: "farms",
-    phase: "9",
+    phase: null, // built in phase 9
     summary: "Stake LP tokens in MasterFarm and harvest AETH rewards.",
   },
   {

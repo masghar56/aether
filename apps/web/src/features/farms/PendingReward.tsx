@@ -1,0 +1,57 @@
+import { useEffect, useState } from "react";
+import { formatUnits } from "viem";
+import { observePending, pendingEpoch, shownPending, type PendingTicker } from "@/lib/farms/math";
+
+const TICK_MS = 100;
+
+/**
+ * Pending AETH, ticking between block reads (observePending/shownPending): smooth, capped at
+ * one block ahead, never backwards except when the user's own stake/harvest resets it.
+ */
+export function PendingReward(p: {
+  pending: bigint;
+  readAtMs: number;
+  amount: bigint;
+  rewardDebt: bigint;
+  ratePerBlock: bigint;
+  blockTimeMs: number;
+  decimals: number;
+  symbol: string;
+}) {
+  const epoch = pendingEpoch(p.amount, p.rewardDebt);
+  const read = {
+    epoch,
+    pending: p.pending,
+    atMs: p.readAtMs,
+    ratePerBlock: p.ratePerBlock,
+    blockTimeMs: p.blockTimeMs,
+  };
+  const readKey = `${epoch}|${p.pending}|${p.readAtMs}|${p.ratePerBlock}`;
+  const [ticker, setTicker] = useState<PendingTicker>(() => observePending(undefined, read));
+  const [anchoredKey, setAnchoredKey] = useState(readKey);
+  const [now, setNow] = useState(() => Date.now());
+  // Re-anchor on every new read ("adjusting state when a prop changes"), so the first paint
+  // after a read already uses it.
+  let current = ticker;
+  if (anchoredKey !== readKey) {
+    current = observePending(ticker, read);
+    setAnchoredKey(readKey);
+    setTicker(current);
+  }
+
+  const ticking = p.ratePerBlock > 0n;
+  useEffect(() => {
+    if (!ticking) return;
+    const id = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(id);
+  }, [ticking]);
+
+  const value = shownPending(current, Math.max(now, p.readAtMs));
+  const [whole, frac = ""] = formatUnits(value, p.decimals).split(".");
+  return (
+    <span className="num" aria-label={`${formatUnits(p.pending, p.decimals)} ${p.symbol} pending`}>
+      {Number(whole).toLocaleString("en-US")}
+      <span className="text-ink-muted">.{(frac + "000000").slice(0, 6)}</span> {p.symbol}
+    </span>
+  );
+}
