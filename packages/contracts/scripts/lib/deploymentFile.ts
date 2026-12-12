@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
-import type { z } from "zod";
+import type { core } from "zod/mini";
 import {
   deploymentSchema,
   deploymentStateSchema,
@@ -23,7 +23,7 @@ export function readState(dir: string, chainId: number): DeploymentState | undef
 }
 
 /** "path.to.field: message" per zod issue, so a bad file names the field that's wrong. */
-export function describeIssues(error: z.ZodError): string {
+export function describeIssues(error: core.$ZodError): string {
   return error.issues
     .map((i) => `    ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${i.message}`)
     .join("\n");

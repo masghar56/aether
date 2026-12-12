@@ -1,7 +1,8 @@
 import { NavLink } from "react-router";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/cn";
+import { preloadPage } from "@/pages/lazyPages";
 import { ROUTES } from "@/routes";
 
 /** Desktop tab deck under the top rail (≥ 640px). */
@@ -13,6 +14,9 @@ export function TabDeck() {
           <li key={r.path}>
             <NavLink
               to={r.path}
+              onPointerEnter={() => preloadPage(r.path)}
+              onFocus={() => preloadPage(r.path)}
+              onTouchStart={() => preloadPage(r.path)}
               className={({ isActive }) =>
                 cn(
                   "relative flex h-11 items-center gap-2 px-3 font-display text-sm tracking-wide whitespace-nowrap",
@@ -26,7 +30,7 @@ export function TabDeck() {
                   {r.label}
                   {isActive && (
                     // One indicator, shared across tabs: it slides to the new tab (layout = transform).
-                    <motion.span
+                    <m.span
                       layoutId="tabdeck-indicator"
                       aria-hidden="true"
                       className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary shadow-[0_0_12px_var(--color-glow)]"
@@ -59,6 +63,9 @@ export function BottomNav() {
           <li key={r.path} className="min-w-0">
             <NavLink
               to={r.path}
+              onPointerEnter={() => preloadPage(r.path)}
+              onFocus={() => preloadPage(r.path)}
+              onTouchStart={() => preloadPage(r.path)}
               className={({ isActive }) =>
                 cn(
                   "relative flex h-14 flex-col items-center justify-center gap-1 text-[0.6rem] leading-none tracking-tight",
@@ -69,7 +76,7 @@ export function BottomNav() {
               {({ isActive }) => (
                 <>
                   {isActive && (
-                    <motion.span
+                    <m.span
                       layoutId="bottomnav-indicator"
                       aria-hidden="true"
                       className="absolute inset-x-1.5 inset-y-1.5 rounded-xl bg-primary-soft"

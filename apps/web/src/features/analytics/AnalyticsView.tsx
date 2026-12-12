@@ -158,7 +158,7 @@ export function AnalyticsView() {
           <CountUp value={value.n} text={value.fmt(value.n)} format={value.fmt} />
         )}
       </dd>
-      {note && <p className="mt-1 text-xs text-ink-subtle">{note}</p>}
+      {note && <dd className="mt-1 text-xs text-ink-subtle">{note}</dd>}
     </div>
   );
 
@@ -295,7 +295,13 @@ export function AnalyticsView() {
         ) : history.feed.length === 0 ? (
           <p className="px-4 pb-4 text-sm text-ink-muted">No swaps on this chain yet.</p>
         ) : (
-          <div className="overflow-x-auto">
+          // Focusable so keyboard users can scroll it when it overflows (axe).
+          <div
+            className="overflow-x-auto"
+            tabIndex={0}
+            role="region"
+            aria-label="Recent swaps table"
+          >
             <table className="w-full text-sm sm:min-w-[40rem]">
               <thead className="border-y border-line text-xs text-ink-muted">
                 <tr>

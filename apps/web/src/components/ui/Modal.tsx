@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { fadeIn, popIn } from "@/components/motion/transitions";
 import { focusableIn } from "./focus";
@@ -13,6 +13,39 @@ export interface ModalProps {
   description?: ReactNode;
   children?: ReactNode;
   className?: string;
+  /**
+   * Where focus goes on close when it shouldn't be the opener, e.g. the amount field after a
+   * swap (the "Review swap" button is disabled by then). Read at close time.
+   */
+  returnFocus?: () => HTMLElement | null;
+}
+
+const usable = (el: HTMLElement | null): el is HTMLElement =>
+  !!el && el.isConnected && !el.matches(":disabled") && el.getClientRects().length > 0;
+
+/**
+ * Focus goes back to what opened the modal. If that control is gone or disabled once the page
+ * has re-rendered (e.g. "Review swap" after a swap clears the amount), it goes to the nearest
+ * usable control around it instead of falling to <body>, where keyboard users lose their place.
+ */
+function restoreFocus(trigger: HTMLElement | null, preferred?: HTMLElement | null) {
+  if (usable(preferred ?? null)) {
+    preferred?.focus();
+    return;
+  }
+  trigger?.focus?.();
+  window.setTimeout(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body && usable(active as HTMLElement)) return;
+    for (let scope = trigger?.parentElement; scope; scope = scope.parentElement) {
+      const target = focusableIn(scope).find(usable);
+      if (target) {
+        target.focus();
+        return;
+      }
+    }
+    document.querySelector<HTMLElement>("main h1, main")?.focus?.();
+  }, 0);
 }
 
 /**
@@ -20,15 +53,25 @@ export interface ModalProps {
  * and is trapped (Tab / Shift+Tab wrap), Escape and backdrop click close, focus returns to the
  * element that opened it, and the page behind doesn't scroll.
  */
-export function Modal({ open, onClose, title, description, children, className }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  className,
+  returnFocus,
+}: ModalProps) {
   const titleId = useId();
   const descId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   // Latest onClose for the key handler, without re-running the open/close effect.
   const onCloseRef = useRef(onClose);
+  const returnFocusRef = useRef(returnFocus);
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    returnFocusRef.current = returnFocus;
+  }, [onClose, returnFocus]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +116,7 @@ export function Modal({ open, onClose, title, description, children, className }
       const left = Math.max(0, Number(root.dataset.modals ?? 1) - 1);
       if (left === 0) delete root.dataset.modals;
       else root.dataset.modals = String(left);
-      previouslyFocused?.focus?.();
+      restoreFocus(previouslyFocused, returnFocusRef.current?.());
     };
   }, [open]);
 
@@ -82,14 +125,14 @@ export function Modal({ open, onClose, title, description, children, className }
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center sm:p-6">
           {/* The blur is fixed; fading the blurred layer's opacity ramps the blur in. */}
-          <motion.div
+          <m.div
             {...fadeIn}
             transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
             className="absolute inset-0 bg-bg/60 backdrop-blur-md"
             onClick={onClose}
             data-testid="modal-backdrop"
           />
-          <motion.div
+          <m.div
             {...popIn}
             ref={dialogRef}
             role="dialog"
@@ -123,7 +166,7 @@ export function Modal({ open, onClose, title, description, children, className }
               </button>
             </div>
             {children}
-          </motion.div>
+          </m.div>
         </div>
       )}
     </AnimatePresence>,

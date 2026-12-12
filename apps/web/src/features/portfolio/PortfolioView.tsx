@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
@@ -21,7 +22,11 @@ export function PortfolioView() {
   const [showZero, setShowZero] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
 
+  const queryClient = useQueryClient();
   const ok = results.flatMap((r) => (r.status === "ok" ? [r] : []));
+  // No chain answered (and none is still loading): there is no total, not a total of $0.
+  const noneAnswered = ok.length === 0 && summary.loading.length === 0;
+  const retry = () => void queryClient.invalidateQueries({ queryKey: ["aether", "portfolio"] });
   const holdings = ok.flatMap((r) =>
     r.portfolio.holdings.map((h) => ({ ...h, chainId: r.chainId })),
   );
@@ -74,6 +79,10 @@ export function PortfolioView() {
             {ok.length === 0 && summary.loading.length > 0 ? (
               // One text-4xl line, figure-wide: the total lands without moving anything.
               <Skeleton className="num block h-10 w-[11ch] text-4xl" />
+            ) : noneAnswered ? (
+              <p className="font-display text-3xl text-ink-muted" data-testid="portfolio-total">
+                Unavailable
+              </p>
             ) : (
               <p className="num text-4xl" data-testid="portfolio-total">
                 <CountUp value={summary.total} text={formatUsd(summary.total)} format={formatUsd} />
@@ -92,7 +101,11 @@ export function PortfolioView() {
               <div key={label} className="flex justify-between gap-4 sm:flex-col sm:gap-0">
                 <dt className="text-ink-muted">{label}</dt>
                 <dd className="num">
-                  <CountUp value={v} text={formatUsd(v)} format={formatUsd} />
+                  {noneAnswered ? (
+                    <span className="text-ink-subtle">—</span>
+                  ) : (
+                    <CountUp value={v} text={formatUsd(v)} format={formatUsd} />
+                  )}
                 </dd>
               </div>
             ))}
@@ -137,9 +150,12 @@ export function PortfolioView() {
         )}
         {summary.unavailable.length > 0 && (
           <p role="alert" className="text-xs text-warning">
-            {summary.unavailable.map(chainLabel).join(", ")} didn't respond, so{" "}
-            {summary.unavailable.length === 1 ? "it isn't" : "they aren't"} in the total. It's not
-            counted as $0.
+            {noneAnswered
+              ? `Couldn't reach ${summary.unavailable.map(chainLabel).join(", ")}: the RPC didn't respond, so there's nothing to total. `
+              : `${summary.unavailable.map(chainLabel).join(", ")} didn't respond, so ${summary.unavailable.length === 1 ? "it isn't" : "they aren't"} in the total. It's not counted as $0. `}
+            <button type="button" className="font-medium underline" onClick={retry}>
+              Retry
+            </button>
           </p>
         )}
       </Panel>
@@ -190,7 +206,7 @@ export function PortfolioView() {
             </button>
           )}
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Holdings table">
           <table className="w-full text-sm sm:min-w-[36rem]">
             <thead className="border-y border-line text-xs text-ink-muted">
               <tr>
@@ -215,7 +231,11 @@ export function PortfolioView() {
               {visible.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-6 text-center text-ink-muted">
-                    {ok.length === 0 ? "Loading…" : "No tokens yet. The faucet has some."}
+                    {noneAnswered
+                      ? "Couldn't read any chain. Use Retry above."
+                      : ok.length === 0
+                        ? "Loading…"
+                        : "No tokens yet. The faucet has some."}
                   </td>
                 </tr>
               )}
@@ -251,7 +271,13 @@ export function PortfolioView() {
       <Panel aria-label="LP positions" className="flex flex-col gap-3">
         <h2 className="font-display text-base font-semibold tracking-wide">LP positions</h2>
         {positions.length === 0 ? (
-          <p className="text-sm text-ink-muted">No liquidity positions.</p>
+          <p className="text-sm text-ink-muted">
+            {noneAnswered
+              ? "Unknown: no chain answered."
+              : ok.length === 0
+                ? "Loading…"
+                : "No liquidity positions."}
+          </p>
         ) : (
           <ul className="flex flex-col gap-3">
             {positions.map((x) => {

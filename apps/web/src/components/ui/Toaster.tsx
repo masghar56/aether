@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { MAX_VISIBLE_TOASTS, useToastStore, type Toast, type ToastTone } from "@/stores/toastStore";
 import { Icon, type IconName } from "./Icon";
@@ -20,13 +20,12 @@ function ToastCard({ t }: { t: Toast }) {
   }, [t.id, t.durationMs, dismiss]);
   const tone = TONE[t.tone];
   return (
-    <motion.li
+    <m.li
       layout
       initial={{ opacity: 0, x: 32, scale: 0.98 }}
       animate={{ opacity: 1, x: 0, scale: 1 }}
       exit={{ opacity: 0, x: 24, scale: 0.98, transition: { duration: 0.16 } }}
       transition={{ type: "spring", stiffness: 480, damping: 38 }}
-      role={t.tone === "error" ? "alert" : "status"}
       className="glass pointer-events-auto flex w-full gap-3 rounded-2xl bg-bg-raised/85 p-3.5"
     >
       <Icon name={tone.icon} className={cn("mt-0.5 shrink-0", tone.className)} />
@@ -54,11 +53,15 @@ function ToastCard({ t }: { t: Toast }) {
       >
         <Icon name="close" size={16} />
       </button>
-    </motion.li>
+    </m.li>
   );
 }
 
-/** Renders the toast queue: the oldest MAX_VISIBLE_TOASTS are shown, the rest wait. */
+/**
+ * Renders the toast queue: the oldest MAX_VISIBLE_TOASTS are shown, the rest wait. Visual only:
+ * the store speaks each toast through the LiveAnnouncer (a toast that mounts with its text is
+ * often not read).
+ */
 export function Toaster() {
   const toasts = useToastStore((s) => s.toasts);
   const visible = toasts.slice(0, MAX_VISIBLE_TOASTS);

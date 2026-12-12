@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 
@@ -70,7 +70,7 @@ export function DrawnCheck({ size = 16, className }: { size?: number; className?
       style={{ width: size, height: size }}
     >
       {BURST.map((a) => (
-        <motion.span
+        <m.span
           key={a}
           className="absolute top-1/2 left-1/2 size-1 rounded-full bg-current"
           style={{ marginLeft: -2, marginTop: -2 }}
@@ -81,21 +81,21 @@ export function DrawnCheck({ size = 16, className }: { size?: number; className?
       ))}
       {/* Revealed left→right: the clip slides in from the left while the check inside slides
           the other way, so the check stays put and appears drawn from its start. */}
-      <motion.span
+      <m.span
         className="relative inline-flex overflow-hidden"
         initial={{ x: -size }}
         animate={{ x: 0 }}
         transition={{ duration: 0.24, ease }}
       >
-        <motion.span
+        <m.span
           className="inline-flex"
           initial={{ x: size }}
           animate={{ x: 0 }}
           transition={{ duration: 0.24, ease }}
         >
           <Icon name="check" size={size} />
-        </motion.span>
-      </motion.span>
+        </m.span>
+      </m.span>
     </span>
   );
 }

@@ -103,3 +103,10 @@ export async function deployRouterPools() {
   const pairAW: AetherPair = await ethers.getContractAt("AetherPair", await factory.getPair(a, w));
   return { ...base, a, b, c, w, pairAB, pairAW };
 }
+
+/** Multicall3 stand-in (deployed normally here; the local deploy puts it at the canonical address). */
+export async function deployMulticall3() {
+  const fx = await deployRouterPools();
+  const multicall = await ethers.deployContract("Multicall3");
+  return { ...fx, multicall };
+}

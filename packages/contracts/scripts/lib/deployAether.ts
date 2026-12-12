@@ -33,6 +33,7 @@ import {
   type ChainDeployConfig,
   type PairConfig,
 } from "../../config/deploy";
+import { MULTICALL3_ADDRESS } from "../../config/chains";
 import { TEST_TOKENS } from "../../config/tokens";
 import { deploymentPath, gitCommit, loadStateForDeploy, writeJson } from "./deploymentFile";
 
@@ -150,6 +151,7 @@ export async function deployAether(
   const save = () => writeJson(file, st);
 
   log(`Aether deploy → ${cfg.name} (chain ${chainId})`);
+  if (isLocal) await ensureLocalMulticall3(hre, log);
   log(`  deployer  ${deployer}`);
   log(`  state     ${file} (${existing ? `resuming, status=${existing.status}` : "new"})`);
 
@@ -638,6 +640,24 @@ export async function deployAether(
  * `fundedThisRun`: the farm must hold exactly its budget. On a later re-run, harvests may have
  * legitimately reduced it, so only "non-zero" is required then.
  */
+/**
+ * Local node only: put Multicall3 at its canonical address (where every public testnet already
+ * has it), so the app batches reads into one eth_call locally too. Without it, viem sends one
+ * eth_call per read, and Hardhat reports a revert as JSON-RPC -32603, which viem retries with
+ * backoff: a quote with two pool-less candidate paths took ~4.5 s. Idempotent (skips when the
+ * address has code); no transaction, so it isn't a deploy step and costs no gas.
+ */
+export async function ensureLocalMulticall3(
+  hre: HardhatRuntimeEnvironment,
+  log: (l: string) => void = () => undefined,
+): Promise<void> {
+  const provider = hre.ethers.provider;
+  if ((await provider.getCode(MULTICALL3_ADDRESS)) !== "0x") return;
+  const artifact = await hre.artifacts.readArtifact("Multicall3");
+  await provider.send("hardhat_setCode", [MULTICALL3_ADDRESS, artifact.deployedBytecode]);
+  log(`  multicall3 ${MULTICALL3_ADDRESS} (local stand-in, hardhat_setCode)`);
+}
+
 export async function assertDeploymentInvariants(
   hre: HardhatRuntimeEnvironment,
   d: Deployment,

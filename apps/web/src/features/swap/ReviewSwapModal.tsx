@@ -45,6 +45,8 @@ function AmountLine({ label, amount, token }: { label: string; amount: bigint; t
 export function ReviewSwapModal(p: {
   open: boolean;
   onClose: () => void;
+  /** Where focus goes when the modal closes (the amount field). */
+  returnFocus?: () => HTMLElement | null;
   chainId: number;
   tx: TxState;
   tokenIn: SwapToken;
@@ -69,7 +71,7 @@ export function ReviewSwapModal(p: {
             : "Swap failed";
 
   return (
-    <Modal open={p.open} onClose={p.onClose} title={title}>
+    <Modal open={p.open} onClose={p.onClose} title={title} returnFocus={p.returnFocus}>
       <div className="flex flex-col gap-4">
         {tx.phase === "idle" && (
           <>

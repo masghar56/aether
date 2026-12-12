@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { announce } from "./announcerStore";
 
 export type ToastTone = "info" | "success" | "warning" | "error";
 
@@ -29,21 +30,32 @@ interface ToastState {
 
 let nextId = 1;
 
-export const useToastStore = create<ToastState>()((set) => ({
+/** Toasts are visual; screen readers hear them through the persistent announcer. */
+const speak = (t: Pick<Toast, "tone" | "title" | "description">) =>
+  announce(t.description ? `${t.title}. ${t.description}` : t.title, {
+    assertive: t.tone === "error",
+  });
+
+export const useToastStore = create<ToastState>()((set, get) => ({
   toasts: [],
   push: (t) => {
     const id = nextId++;
+    speak(t);
     set((s) => ({
       toasts: [...s.toasts, { ...t, id, durationMs: t.durationMs ?? DEFAULT_DURATION_MS }],
     }));
     return id;
   },
-  update: (id, patch) =>
+  update: (id, patch) => {
+    const before = get().toasts.find((t) => t.id === id);
+    if (before && patch.title !== undefined && patch.title !== before.title)
+      speak({ ...before, ...patch, title: patch.title });
     set((s) => ({
       toasts: s.toasts.map((t) =>
         t.id === id ? { ...t, ...patch, durationMs: patch.durationMs ?? t.durationMs } : t,
       ),
-    })),
+    }));
+  },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   clear: () => set({ toasts: [] }),
 }));

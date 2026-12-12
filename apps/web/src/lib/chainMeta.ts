@@ -50,7 +50,9 @@ const LOCAL_META: ChainMeta = {
   explorer: undefined,
   faucets: [],
   isLocal: true,
-  multicall3: undefined,
+  // Placed at the canonical address by the local deploy (ensureLocalMulticall3), so local reads
+  // batch into one eth_call exactly like on the public chains.
+  multicall3: MULTICALL3_ADDRESS,
 };
 
 /** Display order: the testnets as listed in chains.ts, then local. */

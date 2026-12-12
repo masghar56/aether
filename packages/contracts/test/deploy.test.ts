@@ -27,7 +27,7 @@ import {
   rewardPerBlock,
   seedAmounts,
 } from "../config/deploy";
-import { CHAINS } from "../config/chains";
+import { CHAINS, MULTICALL3_ADDRESS } from "../config/chains";
 import { deploymentSchema } from "../config/deployment";
 import { at, defined, expectRejection, getSigners } from "./helpers";
 
@@ -139,6 +139,10 @@ describe("Deploy pipeline", function () {
       const d = defined(res.deployment, "deployment");
       expect(d.contracts.weth).to.equal(firstWeth);
       expect(d.contracts.factory).to.equal(firstFactory);
+    });
+
+    it("the local deploy places Multicall3 at its canonical address (like public chains)", async () => {
+      expect(await ethers.provider.getCode(MULTICALL3_ADDRESS)).to.not.equal("0x");
     });
 
     it("the final file matches the schema and the end-of-deploy invariants hold", async () => {

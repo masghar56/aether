@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { animate, motion } from "framer-motion";
+import { animate, m } from "framer-motion";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useConfig, useGasPrice, useReadContract } from "wagmi";
@@ -375,13 +375,13 @@ export function SwapWidget() {
           disabled={disabledFields}
           className="press absolute top-1/2 left-1/2 z-10 -mt-5 -ml-5 flex size-10 items-center justify-center rounded-xl border border-line bg-bg-raised text-ink-muted hover:border-primary/50 hover:text-primary"
         >
-          <motion.span
+          <m.span
             className="flex"
             animate={{ rotate: flips * 180 }}
             transition={{ type: "spring", stiffness: 420, damping: 24 }}
           >
             <Icon name="swap" className="rotate-90" />
-          </motion.span>
+          </m.span>
         </button>
         <div ref={receiveRef}>
           <TokenAmountField
@@ -461,6 +461,10 @@ export function SwapWidget() {
       {tokenIn && tokenOut && (quote || exec.swapTx.phase !== "idle") && (
         <ReviewSwapModal
           open={reviewOpen}
+          // Back to "You pay" once a swap is done: the review button is disabled by then.
+          returnFocus={() =>
+            exec.swapTx.phase === "idle" ? null : (payRef.current?.querySelector("input") ?? null)
+          }
           onClose={() => {
             setReviewOpen(false);
             if (exec.swapTx.phase === "confirmed" || exec.swapTx.phase === "failed")

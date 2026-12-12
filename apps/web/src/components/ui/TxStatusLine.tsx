@@ -9,8 +9,8 @@ export function TxStatusLine({ tx, chainId }: { tx: TxState; chainId: number }) 
   if (tx.phase === "idle") return null;
   const href = tx.hash ? explorerTxUrl(chainId, tx.hash) : undefined;
   return (
+    // Visual only: useTxRunner speaks every phase through the LiveAnnouncer.
     <div
-      role={tx.phase === "failed" ? "alert" : "status"}
       className={cn(
         "flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-sm",
         tx.phase === "failed"

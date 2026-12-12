@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { impactBarFraction } from "@/lib/motion/tween";
 
 const TICKS = [0.25, 0.55, 0.85]; // 1%, 5%, 15% (impactBarFraction)
@@ -19,19 +19,19 @@ export function ImpactBar({ pct }: { pct: number }) {
       data-fill={f.toFixed(3)}
       className="relative mt-1 block h-1.5 w-28 overflow-hidden rounded-full bg-line"
     >
-      <motion.span
+      <m.span
         className="absolute inset-0 overflow-hidden rounded-full"
         initial={{ x: "-100%" }}
         animate={{ x: `${(f - 1) * 100}%` }}
         transition={t}
       >
-        <motion.span
+        <m.span
           className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-primary)_0%,var(--color-primary)_24%,var(--color-warning)_40%,var(--color-negative)_62%,var(--color-negative)_100%)]"
           initial={{ x: "100%" }}
           animate={{ x: `${(1 - f) * 100}%` }}
           transition={t}
         />
-      </motion.span>
+      </m.span>
       {TICKS.map((x) => (
         <span
           key={x}

@@ -84,7 +84,9 @@ export function FarmsList() {
             )}
             title="At the current rate. An upper bound: part of the balance is already owed as unharvested rewards."
           >
-            Rewards last {formatRunway(runway)}
+            {runway.level === "empty"
+              ? "No rewards left to pay"
+              : `Rewards last ${formatRunway(runway)}`}
           </p>
         </Panel>
       )}

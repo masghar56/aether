@@ -65,6 +65,8 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
 ├── CLAUDE.md                 # this file — keep current
 ├── README.md                 # Quickstart (dev:local, MetaMask on 31337)
 ├── scripts/                  # dev-local.mjs (pnpm dev:local) + lib/exit-with-parent.cjs
+├── LICENSE                   # MIT
+├── .github/workflows/ci.yml  # build + typecheck + lint + format:check + test on push / PR (no secrets)
 ├── docs/screenshots/         # <page>-desktop|mobile.png from apps/web/scripts/screenshots.mjs (README)
 ├── .env.example              # PRIVATE_KEY, <CHAIN>_RPC_URL ×7, ETHERSCAN_API_KEY, VITE_*
 ├── eslint.config.mjs         # single flat config for the whole repo
@@ -88,12 +90,15 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
 │       │   │                 #   ReturnsFalseToken, NoReturnToken (USDT-style)
 │       │   ├── tokens/       # TestToken (OZ ERC20 + faucet 1000/12h + owner mint + MAX_SUPPLY cap)
 │       │   ├── farm/         # MasterFarm (MasterChef-style LP staking, pays AETH from a pre-funded balance)
+│       │   ├── dev/          # Multicall3 (canonical aggregate3 subset): placed at its canonical address on
+│       │   │                 #   the LOCAL node only (hardhat_setCode), never deployed to public chains
 │       ├── test/             # mocha/chai, one <Contract>.test.ts each + libraries.test.ts + invariants.test.ts
 │       │   ├── fixtures.ts   # loadFixture targets: deployPeriphery, deploySeededPair(+FeeOn), deployRouterPools
 │       │   ├── helpers.ts    # getSigners(n) typed tuple, at(xs, i) checked index
 │       │   └── utils.ts      # bigint sqrt, getAmountOut/uqPrice mirrors, seeded prng, signPermit/lpDomain
 │       ├── .solcover.js      # coverage config (skips mocks/)
-│       ├── scripts/          # CLIs (ts-node): deploy.ts, seed-trades.ts, verify.ts, export-abis.ts
+│       ├── scripts/          # CLIs (ts-node): deploy.ts, seed-trades.ts, verify.ts, export-abis.ts,
+│       │                     #   readme-addresses.ts (README table from deployments/*.json; --check)
 │       │   └── lib/          # deployAether (resumable engine + invariants), seedTrades, exportAbis,
 │       │                     #   deploymentFile (atomic JSON IO), args, prng
 │       ├── deployments/      # <chainId>.json per chain: committed for public chains; 31337.json gitignored
@@ -104,17 +109,22 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
         ├── vite.config.ts    # `@/` → src, envDir = repo root
         ├── vitest.config.ts  # unit tests (jsdom), excludes *.integration.test.*
         ├── vitest.integration.config.ts
-        ├── scripts/          # Playwright: screenshots.mjs (test wallet over the node's RPC), motion-check.mjs
+        ├── public/           # favicon.svg; og-image.png + apple-touch-icon.png (written by screenshots.mjs)
+        ├── scripts/          # Playwright (need dev:local): screenshots.mjs (+ og image), motion-check.mjs,
+        │                     #   a11y-check.mjs (axe), keyboard-check.mjs, edge-check.mjs, quote-timing.mjs,
+        │                     #   load-check.mjs (vite preview, throttled); lib/testWallet.mjs (EIP-1193
+        │                     #   wallet over the node: switchable chain, _lock())
         ├── test-integration/globalSetup.ts  # starts hardhat node :8546, runs the real deploy, provides it
         └── src/
-            ├── main.tsx      # fonts + root render
-            ├── App.tsx       # providers: Motion → Wagmi → Query → Router (+ Toaster); NoDeployments fallback
+            ├── main.tsx      # fonts, starts the Shell + current page chunk downloads, root render
+            ├── App.tsx       # entry: Motion + ambient + Suspense(ShellFrame) → lazy Shell (React only)
+            ├── Shell.tsx     # lazy chunk: Wagmi → Query → Router + Toaster + LiveAnnouncer; NoDeployments
             ├── index.css     # THEME TOKENS ONLY (@theme custom properties) + glass/num/safe-bottom utilities
             ├── router.tsx    # route objects (exported for tests) + createAppRouter
-            ├── routes.ts     # ROUTES: path, label, icon, roadmap phase, summary (drives tabs + stubs)
+            ├── routes.ts     # ROUTES: path, label, icon (drives the tabs)
             ├── pages/        # <Name>Page.tsx route pages (default exports). Real: Swap, Wrap, Liquidity,
             │                 #   AddLiquidity, RemoveLiquidity, Pools, Farms, Faucet, Portfolio,
-            │                 #   Analytics. Stub: Limit (deferred)
+            │                 #   Analytics. lazyPages.ts: React.lazy pages + preloadPage (hover/focus/idle)
             ├── features/
             │   └── swap/     # SwapWidget (orchestrator), TokenAmountField, TokenSelectModal, SwapDetails,
             │                 #   PriceImpactNotice, ReviewSwapModal (review + tx lifecycle), RecentActivity,
@@ -132,11 +142,12 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             │   │             #   Skeleton, Toaster, Tooltip, TokenIcon (generated from symbol), Icon, Spinner,
             │   │             #   TxStatusLine (last tx lifecycle + explorer link), Sparkline,
             │   │             #   TimeSeriesChart (lightweight-charts area/histogram, text fallback w/o canvas),
-            │   │             #   CountUp, ImpactBar, TxStateIcon (OrbitLoader, DrawnCheck)
-            │   ├── layout/   # AppLayout, TopRail, TabDeck/BottomNav, GasIndicator, SettingsButton, ComingSoon
+            │   │             #   CountUp, ImpactBar, TxStateIcon (OrbitLoader, DrawnCheck), LiveAnnouncer
+            │   ├── layout/   # AppLayout (Suspense → PageSkeleton), NavTabs, GasIndicator, SettingsButton,
+            │   │             #   ShellFrame (static first paint), PageSkeleton, Logo/LogoMark
             │   ├── wallet/   # WalletButton (account menu), ConnectModal (EIP-6963 list, no-wallet state)
-            │   ├── chain/    # ChainSwitcher, ChainBanner (+ presentational ChainBannerView), ChainDot
-            │   ├── motion/   # MotionProvider (reducedMotion="user"), shared transitions
+            │   ├── chain/    # ChainSwitcher, ChainBanner (+ presentational ChainBannerView), RpcBanner, ChainDot
+            │   ├── motion/   # MotionProvider (LazyMotion strict + reducedMotion="user"), motionFeatures, transitions
             │   ├── ambient/  # AmbientBackground (motion level → starfield + aurora, or static), Starfield
             │   └── RouteErrorBoundary, RootErrorPage, NoDeployments
             ├── hooks/        # useActiveChainId, useChainDeployment, useSwitchToChain, useWalletEvents, useCopy,
@@ -144,8 +155,8 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             │                 #   useTxRunner (THE tx lifecycle), useChainStatus, usePairState, usePositions,
             │                 #   usePools (snapshot + log-scan activity with progress), useFarms (per-block user reads),
             │                 #   useFaucet, usePortfolio (one query per deployed chain),
-            │                 #   useMotionPrefs (useMotionLevel), useCountUp, useRafLoop
-            ├── stores/       # zustand: effectsStore (Reduce effects), toastStore, swapSettingsStore, tokenPrefsStore (recent + imported tokens),
+            │                 #   useMotionPrefs (useMotionLevel), useCountUp, useRafLoop, useMediaQuery
+            ├── stores/       # zustand: effectsStore (Reduce effects), toastStore, announcerStore, swapSettingsStore, tokenPrefsStore (recent + imported tokens),
             │                 #   activityStore (all persisted ones go through lib/safeStorage)
             ├── lib/          # chainMeta (pure), deployedChains (from generated), wagmi, queryClient,
             │                 #   chainBanner, format, walletErrors, safeStorage, cn
@@ -258,7 +269,14 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
       orbit/check/shake tx states, sliding nav indicators, modal/toast motion, area charts, route
       stagger; prefers-reduced-motion + persisted "Reduce effects"; 60 fps measured. 156 contract,
       246 unit, 36 integration tests
-- [ ] **12 — README + polish**
+- [x] **12 — Performance, polish, docs**: quotes 4.4 s → 0.37 s on local (Multicall3 in the local
+      deploy, no retry backoff on local reverts); initial JS 1,320 kB → 175 kB raw (404 → 58 kB gzip)
+      via lazy routes, a pre-router shell frame, zod/mini, LazyMotion and a lazily-loaded Coinbase SDK;
+      pools as cards < 640px; axe clean on every page; keyboard-only swap / add liquidity / stake;
+      persistent screen-reader announcer; six edge states verified in Chromium (RPC banner, honest
+      "Unavailable" portfolio, empty-farm copy, APR bound); /limit removed; README front door with a
+      generated addresses table, MIT LICENSE, CI workflow, complete .env.example, favicon + og:image.
+      165 contract, 252 unit, 37 integration tests
 
 ## Notes / gotchas
 
@@ -398,14 +416,16 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
   (`bg-bg`, `text-ink-muted`, `border-line`, `text-primary`, …). Chain accents are data, applied inline.
   Every number uses the `num` utility (IBM Plex Mono, tabular-nums). No remote images: TokenIcon is
   generated from the symbol; wallet icons are rendered only if they're `data:image/` URIs.
-- **Page stubs say what's coming and which phase builds it, and show no sample data.** `/faucet` → phase 9b.
+- **No stub pages.** Every route does something real. `/limit` was **removed entirely** in phase 12
+  (route, tab, page, icon): limit orders need an on-chain order book + keeper that don't exist, and a
+  tab whose page only says "deferred" is a dead end in the nav. The deferral is stated in README's
+  Known limitations; `/limit` now hits the 404 page. Re-add the route only with the contracts.
 - **There is no bridge, on purpose.** `/bridge` was removed in phase 7: a mock bridge would be a fake
   feature, and a real one needs a live relayer we don't run. Don't add a bridge page without one.
 - `App.smoke.test.tsx` renders the real router + layout + wagmi with a `mock` connector, a stubbed RPC and a
   mocked `@/generated`, so it doesn't depend on locally generated chain files.
-- Bundle: the main chunk is ~980 kB (306 kB gzip) after phase 7, mostly wagmi/viem; wallet SDKs (Coinbase,
-  WalletConnect) are already split into lazy chunks. Vite's >500 kB warning is expected; route-level
-  code splitting is a phase 12 polish item.
+- Bundle: see the phase 12 rules (entry 175 kB raw / 58 kB gzip). Vite's >500 kB warning remains for
+  lazy chunks (viem core, the Coinbase SDK); it doesn't affect first load.
 - **Swap (phase 7) rules**:
   - **Quotes**: `fetchSwapQuote` tries direct + one hop via WETH, USDC, AETH (endpoints skipped) with
     `getAmountsOut`/`getAmountsIn` in one `readContracts`, picks the best (`pickBestQuote`: max out / min in,
@@ -550,3 +570,47 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
   deployment. wagmi's `mock` connector forwards `eth_sendTransaction` to the node, which signs with its
   unlocked dev accounts. Contracts, router calls, simulation, revert decoding and the Swap page's
   approve → review → confirm flow are real; the wallet's signing popup is not exercised.
+- **Phase 12 (performance, polish, docs) rules**:
+  - **Quotes**: measured with `scripts/quote-timing.mjs` (in-page, input event → "Minimum received").
+    The 4.4 s was viem retrying hardhat's revert code (-32603) with exponential backoff for every
+    candidate path without a pair; public RPCs return code 3, which isn't retried. Fixes: the local
+    deploy puts **Multicall3** at its canonical address (`ensureLocalMulticall3`, `hardhat_setCode`,
+    no tx, idempotent; `chainMeta` LOCAL_META has `multicall3`), so all paths are one `eth_call` with
+    allowFailure; and the local transport has `retryCount: 0`. Public chains keep fallback + retries.
+    Sepolia timing: measure after the first public deploy.
+  - **First load**: `main.tsx` → `App` paints `ShellFrame` (static header + `PageSkeleton`) from React
+    alone; `Shell` (wagmi, viem, query, router) and the current page are lazy chunks requested before
+    render. Each route is `React.lazy` (`pages/lazyPages.ts`) behind `<Suspense fallback={<PageSkeleton/>}>`,
+    so no route paints an empty frame (`scripts/load-check.mjs` counts them under throttling: 0).
+    Other pages preload on nav hover/focus/touch and in idle time **after** the current page rendered
+    (`AfterPageReady`). Keep the entry free of react-router/wagmi/viem/zod: `LogoMark` exists for that.
+  - **zod/mini** in `config/deployment.ts` (full zod was 90 kB of the entry): `z.optional(x)`,
+    `z._default(x, v)`, `.check(z.minLength(1))`, `z.pipe(…, z.transform(…))`; issues type is `core.$ZodError`.
+  - **framer-motion via LazyMotion strict**: use `m.*`, never `motion.*` (strict throws).
+  - **Wallet SDKs stay lazy**: wagmi's reconnect calls `getProvider()` on every connector, which loads
+    the Coinbase SDK. `onlyIfRecent` (lib/wagmi.ts) answers "not authorized" without loading it unless
+    it was the last connector used or the user picks it. The `coinbase-sdk` chunk group in
+    vite.config.ts (`codeSplitting`, `includeDependenciesRecursively: false`) keeps its deps together.
+  - **Phones (< 640px)**: wide tables become cards (`useMediaQuery(PHONE_QUERY)`; PoolsTable shares its
+    cell renderers between both layouts). Every page must have zero horizontal overflow at 390px
+    (`screenshots.mjs` reports it).
+  - **Accessibility**: `a11y-check.mjs` (axe, WCAG 2.2 AA, every page + modals, connected and not) must
+    report 0 serious/critical. Scrollable regions are focusable (`tabIndex=0` + label); touch targets
+    ≥ 24px; a field box whose input has no outline uses `focus-ring-within`. Toggles that aren't tabs
+    are `aria-pressed` buttons in a `group`.
+  - **Announcements**: a live region that mounts already holding its text is often not read. So toasts
+    and `TxStatusLine` are visual only; the **LiveAnnouncer** (two persistent regions, mounted by
+    Shell) speaks: every toast push / title change (`toastStore`), "Confirm in your wallet: …" and
+    rejections (`useTxRunner`), farm outcomes (`FarmCard`). Use `announce()` for new state changes.
+  - **Modal focus** returns to the opener; if that's disabled/gone after the re-render it goes to the
+    nearest usable control, or `returnFocus` (the swap review returns to "You pay").
+  - **Edge states** (`edge-check.mjs`, all must pass): RPC down → `RpcBanner` (polls the block number;
+    "a blank or 0 here is not a real zero" + Retry); portfolio with no chain answering shows
+    "Unavailable", never $0; undeployed chain → banner + switch; locked wallet (accountsChanged []) →
+    disconnected UI without reload; empty farm → "No rewards left to pay" + "0% (unfunded)"; zero
+    balances point to the faucet; first visit has empty states. APRs above 1,000,000% show as a bound
+    (`formatApr`).
+  - **README** is the front door; its addresses table is generated (`pnpm contracts readme:addresses`,
+    `--check` in review) between markers. Don't hand-edit that section.
+  - **History is clean** (checked in phase 12): only `.env.example` was ever committed; the only key in
+    the repo is Hardhat's public dev key #0 in the README Quickstart. Keep it that way.

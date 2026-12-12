@@ -46,7 +46,7 @@ export function TokenAmountField(p: TokenAmountFieldProps) {
   return (
     <div
       className={cn(
-        "rounded-2xl border bg-bg-raised/50 p-4 focus-within:border-primary/40",
+        "focus-ring-within rounded-2xl border bg-bg-raised/50 p-4 focus-within:border-primary/40",
         p.follower ? "border-dashed border-line-strong" : "border-line",
       )}
     >

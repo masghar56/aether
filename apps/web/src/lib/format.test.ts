@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatApr,
   formatCompact,
   formatGwei,
   formatPercent,
@@ -134,5 +135,14 @@ describe("formatGwei", () => {
     expect(formatGwei(4_200_000n)).toBe("0.0042");
     expect(formatGwei(50n)).toBe("<0.0001");
     expect(formatGwei(250_000_000_000n)).toBe("250");
+  });
+});
+
+describe("formatApr", () => {
+  it("one decimal under 100%, grouped integers above, a bound past the cap", () => {
+    expect(formatApr(12.345)).toBe("12.3%");
+    expect(formatApr(5_918.6)).toBe("5,919%");
+    expect(formatApr(2_091_734_869_102)).toBe("> 1,000,000%");
+    expect(formatApr(Number.POSITIVE_INFINITY)).toBe("—");
   });
 });

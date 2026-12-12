@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { announce } from "@/stores/announcerStore";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { Address, Hash, TransactionReceipt } from "viem";
 import { useConfig } from "wagmi";
@@ -71,6 +72,7 @@ export function useTxRunner(chainId: number, account: Address | undefined) {
       const { kind, summary, onState } = p;
       if (!account) return { ok: false };
       onState({ phase: "signing", summary });
+      announce(`Confirm in your wallet: ${summary}`);
       let hash: Hash;
       try {
         hash = await p.send();
@@ -78,7 +80,8 @@ export function useTxRunner(chainId: number, account: Address | undefined) {
         const error = describeSwapError(e);
         onState({ phase: "failed", summary, error });
         const rejected = isUserRejection(e);
-        if (!rejected) toast.error(`${NOUN[kind]} not sent`, error);
+        if (rejected) announce(`${NOUN[kind]} not sent. ${error}`, { assertive: true });
+        else toast.error(`${NOUN[kind]} not sent`, error);
         return { ok: false, rejected };
       }
       onState({ phase: "pending", summary, hash });
@@ -113,6 +116,7 @@ export function useTxRunner(chainId: number, account: Address | undefined) {
         useToastStore.getState().update(toastId, {
           tone: ok ? "success" : "error",
           title: ok ? `${NOUN[kind]} confirmed` : `${NOUN[kind]} failed on-chain`,
+          ...(ok ? {} : { description: `${summary}. The transaction was mined but reverted.` }),
           durationMs: 6_000,
         });
         onState(

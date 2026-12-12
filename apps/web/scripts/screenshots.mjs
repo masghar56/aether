@@ -3,7 +3,7 @@
  * Renders every page at 1440px and 390px against the LOCAL stack and saves PNGs to
  * docs/screenshots/ (repo root). Needs `pnpm dev:local` running (node :8545 + Vite :5173).
  *
- *   node apps/web/scripts/screenshots.mjs [--reduced-motion] [--out <dir>] [--only swap,farms]
+ *   node apps/web/scripts/screenshots.mjs [--reduced-motion] [--out <dir>] [--only swap,farms,og]
  *
  * A test wallet is injected (EIP-6963 + window.ethereum) that forwards every request to the
  * local hardhat node, which signs with its unlocked dev account #0 (the deployer: it holds LP,
@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { connectTestWallet, DEV_ACCOUNT, injectWallet, LOCAL_RPC } from "./lib/testWallet.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const args = process.argv.slice(2);
@@ -23,8 +24,6 @@ const opt = (n) => {
 };
 const OUT = path.resolve(opt("out") ?? path.join(ROOT, "docs", "screenshots"));
 const BASE = opt("base") ?? "http://localhost:5173";
-const RPC = "http://127.0.0.1:8545";
-const ACCOUNT = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"; // hardhat dev #0 (public key)
 const only = opt("only")?.split(",");
 
 const PAGES = [
@@ -37,71 +36,43 @@ const PAGES = [
   ["faucet", "/faucet"],
   ["analytics", "/analytics"],
   ["wrap", "/wrap"],
-  ["limit", "/limit"],
 ];
 const VIEWPORTS = [
   ["desktop", { width: 1440, height: 900 }],
   ["mobile", { width: 390, height: 844 }],
 ];
 
-/** Runs in the page before any app code: a minimal EIP-1193 wallet over the node's RPC. */
-function injectWallet({ rpc, account }) {
-  let id = 0;
-  const listeners = {};
-  const send = async (method, params) => {
-    const r = await fetch(rpc, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params: params ?? [] }),
-    });
-    const body = await r.json();
-    if (body.error) {
-      const e = new Error(body.error.message);
-      Object.assign(e, { code: body.error.code, data: body.error.data });
-      throw e;
-    }
-    return body.result;
-  };
-  const provider = {
-    isMetaMask: false,
-    request: async ({ method, params }) => {
-      switch (method) {
-        case "eth_requestAccounts":
-        case "eth_accounts":
-          return [account];
-        case "eth_chainId":
-          return "0x7a69";
-        case "wallet_switchEthereumChain":
-        case "wallet_addEthereumChain":
-        case "wallet_watchAsset":
-          return null;
-        case "wallet_requestPermissions":
-        case "wallet_getPermissions":
-          return [{ parentCapability: "eth_accounts" }];
-        default:
-          return send(method, params);
-      }
-    },
-    on: (ev, fn) => ((listeners[ev] ??= []).push(fn), provider),
-    removeListener: (ev, fn) => {
-      listeners[ev] = (listeners[ev] ?? []).filter((f) => f !== fn);
-      return provider;
-    },
-  };
-  // @ts-expect-error test wallet
-  window.ethereum = provider;
-  const info = {
-    uuid: "00000000-0000-4000-8000-000000000001",
-    name: "Aether Test Wallet",
-    icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/%3E",
-    rdns: "dev.aether.test",
-  };
-  const announce = () =>
-    window.dispatchEvent(
-      new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info, provider }) }),
-    );
-  window.addEventListener("eip6963:requestProvider", announce);
-  announce();
+/**
+ * apps/web/public/og-image.png (1200×630 link preview: the Swap page with a live quote) and
+ * apple-touch-icon.png (180×180, rendered from favicon.svg). Referenced by index.html.
+ */
+async function socialImages(browser) {
+  const pub = path.join(ROOT, "apps/web/public");
+  const ctx = await browser.newContext({
+    viewport: { width: 1200, height: 630 },
+    reducedMotion: "reduce",
+  });
+  await ctx.addInitScript(injectWallet, { rpc: LOCAL_RPC, account: DEV_ACCOUNT });
+  const page = await ctx.newPage();
+  await connectTestWallet(page, BASE);
+  await page.goto(`${BASE}/swap`);
+  await page.waitForTimeout(2000);
+  await page.getByLabel("You pay").fill("250");
+  await page
+    .getByText("Minimum received")
+    .waitFor({ timeout: 15_000 })
+    .catch(() => undefined);
+  await page.waitForTimeout(800);
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+  await page.screenshot({ path: path.join(pub, "og-image.png") });
+  const icon = await browser.newPage({ viewport: { width: 180, height: 180 } });
+  const svg = fs.readFileSync(path.join(pub, "favicon.svg"), "utf8");
+  await icon.setContent(
+    `<html><body style="margin:0;background:#05070e">${svg.replace("<svg ", '<svg width="180" height="180" ')}</body></html>`,
+  );
+  await icon.screenshot({ path: path.join(pub, "apple-touch-icon.png") });
+  await ctx.close();
+  console.log("saved apps/web/public/og-image.png, apple-touch-icon.png");
 }
 
 async function main() {
@@ -115,21 +86,14 @@ async function main() {
       deviceScaleFactor: 1,
       reducedMotion: reduced ? "reduce" : "no-preference",
     });
-    await context.addInitScript(injectWallet, { rpc: RPC, account: ACCOUNT });
+    await context.addInitScript(injectWallet, { rpc: LOCAL_RPC, account: DEV_ACCOUNT });
     const page = await context.newPage();
     page.on("console", (m) => {
       if (m.type() === "error") problems.push(`[${vpName}] console: ${m.text().slice(0, 200)}`);
     });
     page.on("pageerror", (e) => problems.push(`[${vpName}] pageerror: ${e.message}`));
 
-    // Connect once per context; wagmi persists the connection in localStorage.
-    await page.goto(`${BASE}/swap`);
-    const connect = page.getByRole("button", { name: /connect wallet/i }).first();
-    if (await connect.isVisible().catch(() => false)) {
-      await connect.click();
-      await page.getByRole("button", { name: /Aether Test Wallet/ }).click();
-      await page.waitForTimeout(800);
-    }
+    await connectTestWallet(page, BASE);
 
     for (const [name, route] of PAGES) {
       if (only && !only.includes(name)) continue;
@@ -147,6 +111,7 @@ async function main() {
     }
     await context.close();
   }
+  if (!only || only.includes("og")) await socialImages(browser);
   await browser.close();
   if (problems.length) {
     console.log("\nProblems seen:");

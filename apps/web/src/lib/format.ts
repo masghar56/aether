@@ -65,6 +65,20 @@ export function formatUsd(value: number, opts: { compact?: boolean } = {}): stri
  * `value` is in percent units: 1.5 → "1.50%". `signed` adds "+" to positive values (price
  * changes). Tiny non-zero values become "<0.01%".
  */
+/** Above this an APR is noise from a dust-sized stake; it's shown as a bound, not 13 digits. */
+export const APR_DISPLAY_CAP = 1_000_000;
+
+/**
+ * An approximate APR (in %): one decimal under 100%, whole numbers with separators above,
+ * and "> 1,000,000%" past the cap.
+ */
+export function formatApr(apr: number): string {
+  if (!Number.isFinite(apr)) return "—";
+  if (apr > APR_DISPLAY_CAP) return `> ${APR_DISPLAY_CAP.toLocaleString("en-US")}%`;
+  if (apr >= 100) return `${Math.round(apr).toLocaleString("en-US")}%`;
+  return formatPercent(apr, { decimals: 1 });
+}
+
 export function formatPercent(
   value: number,
   opts: { decimals?: number; signed?: boolean } = {},

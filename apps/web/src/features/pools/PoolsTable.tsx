@@ -11,8 +11,9 @@ import { TokenIcon } from "@/components/ui/TokenIcon";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useChainDeployment } from "@/hooks/useChainDeployment";
 import { usePoolActivity, usePoolsSnapshot } from "@/hooks/usePools";
+import { useMediaQuery, PHONE_QUERY } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/cn";
-import { formatPercent, formatTokenAmount, formatUsd } from "@/lib/format";
+import { formatApr, formatPercent, formatTokenAmount, formatUsd } from "@/lib/format";
 import { farmAprPct, feeAprPct, fundedDays } from "@/lib/pools/apr";
 import {
   aggregateActivity,
@@ -155,6 +156,7 @@ export function PoolsTable() {
     };
   }, [dep, snapshot.data, activity.data, activity.dataUpdatedAt]);
 
+  const phone = useMediaQuery(PHONE_QUERY);
   if (!dep.isSupported) return null;
 
   const isArbitrum = dep.chainId === CHAINS.arbitrumSepolia.id;
@@ -226,6 +228,79 @@ export function PoolsTable() {
     </th>
   );
 
+  // Cell renderers shared by the desktop table and the phone cards.
+  const volumeOf = (r: Row) =>
+    activity.data ? (
+      r.unpriced && !r.volume ? (
+        "unpriced"
+      ) : (
+        formatUsd(r.volume ?? 0, { compact: true })
+      )
+    ) : (
+      <Skeleton className="h-4 w-14" />
+    );
+  const feesOf = (r: Row) =>
+    activity.data ? formatUsd(r.fees ?? 0, { compact: true }) : <Skeleton className="h-4 w-12" />;
+  const aprOf = (r: Row) =>
+    r.farmApr !== undefined ? (
+      <span title="Approximate">≈ {formatApr(r.farmApr)}</span>
+    ) : (
+      <span
+        className="text-ink-subtle"
+        title={r.stakedPct === 0 ? "Nobody has staked this LP yet" : undefined}
+      >
+        {r.stakedPct === 0 ? "no stakers" : "—"}
+      </span>
+    );
+  const sparkOf = (r: Row) =>
+    activity.data ? (
+      <Sparkline points={r.spark} label={`${r.label} price history`} />
+    ) : (
+      <Skeleton className="h-6 w-24" />
+    );
+  const detailsOf = (r: Row) => (
+    <div className="flex flex-wrap items-start justify-between gap-6 text-sm">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-1">
+        <dt className="text-ink-muted">Reserve {r.sym0}</dt>
+        <dd className="num">{r.reserve0}</dd>
+        <dt className="text-ink-muted">Reserve {r.sym1}</dt>
+        <dd className="num">{r.reserve1}</dd>
+        <dt className="text-ink-muted">Swaps in window</dt>
+        <dd className="num">{r.swaps}</dd>
+        <dt className="text-ink-muted">LP staked in farm</dt>
+        <dd className="num">{r.stakedPct}%</dd>
+        <dt className="text-ink-muted">Fee APR</dt>
+        <dd className="num">
+          {r.feeApr !== undefined ? (
+            `≈ ${formatPercent(r.feeApr)}`
+          ) : (
+            <span className="text-ink-subtle">needs 24h of history</span>
+          )}
+        </dd>
+      </dl>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          to={`/liquidity/add?a=${r.sym0}&b=${r.sym1}`}
+          className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-ink"
+        >
+          Add
+        </Link>
+        <Link
+          to={`/liquidity/remove?pair=${r.address}`}
+          className="rounded-lg border border-line px-3 py-1.5 hover:border-line-strong"
+        >
+          Remove
+        </Link>
+        <Link
+          to={`/farms?pid=${r.pid}`}
+          className="rounded-lg border border-line px-3 py-1.5 text-ink-muted hover:border-line-strong"
+        >
+          Stake in Farms
+        </Link>
+      </div>
+    </div>
+  );
+
   return (
     <Panel padded={false} className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 p-4">
@@ -279,8 +354,93 @@ export function PoolsTable() {
             Retry
           </button>
         </p>
+      ) : phone ? (
+        // Phones: one card per pool (pair + TVL prominent, the rest as label/value pairs),
+        // so nothing scrolls sideways at 390px.
+        <>
+          <div className="flex items-center justify-end gap-2 px-4 pb-3 text-xs text-ink-muted">
+            <label htmlFor="pool-sort">Sort by</label>
+            <select
+              id="pool-sort"
+              value={`${sort.key}:${sort.dir}`}
+              onChange={(e) => {
+                const [key, dir] = e.target.value.split(":");
+                setSort({ key: key as SortKey, dir: dir === "1" ? 1 : -1 });
+              }}
+              className="rounded-lg border border-line bg-bg-raised px-2 py-1 text-ink"
+            >
+              <option value="tvl:-1">TVL</option>
+              <option value="volume:-1">Volume</option>
+              <option value="fees:-1">Fees</option>
+              <option value="apr:-1">Farm APR</option>
+              <option value="label:1">Name</option>
+            </select>
+          </div>
+          {rows.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-ink-muted">
+              No pools match "{query}".
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-3 px-4 pb-4" aria-label="Pools">
+              {rows.map((r) => {
+                const expanded = open === r.address;
+                return (
+                  <li
+                    key={r.address}
+                    className="lift rounded-2xl border border-line bg-panel p-4"
+                    aria-label={`${r.label} pool`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="flex items-center gap-2 font-display text-base font-semibold">
+                        <TokenIcon symbol={r.sym0} size={22} />
+                        <TokenIcon symbol={r.sym1} size={22} />
+                        {r.label}
+                      </span>
+                      <span className="text-right">
+                        <span className="block text-xs text-ink-muted">TVL</span>
+                        <span className="num text-lg">
+                          {r.tvl !== undefined ? formatUsd(r.tvl, { compact: true }) : "—"}
+                        </span>
+                      </span>
+                    </div>
+                    <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                      <dt className="text-ink-muted">
+                        {cov && !cov.full
+                          ? `Volume (${cov.label.replace(" of data", "")})`
+                          : "Volume 24h"}
+                      </dt>
+                      <dd className="num text-right">{volumeOf(r)}</dd>
+                      <dt className="text-ink-muted">Fees</dt>
+                      <dd className="num text-right">{feesOf(r)}</dd>
+                      <dt className="text-ink-muted">Farm APR</dt>
+                      <dd className="num text-right">{aprOf(r)}</dd>
+                      <dt className="text-ink-muted">Price</dt>
+                      <dd className="flex justify-end">{sparkOf(r)}</dd>
+                    </dl>
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => setOpen(expanded ? undefined : r.address)}
+                      className="mt-3 flex items-center gap-1 text-sm text-ink-muted hover:text-ink"
+                    >
+                      <Icon
+                        name="chevronDown"
+                        size={14}
+                        className={cn("transition-transform", expanded && "rotate-180")}
+                      />
+                      {expanded ? "Hide details" : "Reserves, actions"}
+                    </button>
+                    {expanded && (
+                      <div className="mt-3 border-t border-line pt-3">{detailsOf(r)}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Pools table">
           <table className="w-full min-w-[46rem] text-sm">
             <thead className="border-y border-line text-xs text-ink-muted">
               <tr>
@@ -302,7 +462,7 @@ export function PoolsTable() {
                       <button
                         type="button"
                         aria-label="How APR is estimated"
-                        className="text-ink-subtle hover:text-ink"
+                        className="-m-1 inline-flex size-6 items-center justify-center text-ink-subtle hover:text-ink"
                       >
                         <Icon name="info" size={14} />
                       </button>
@@ -350,91 +510,17 @@ export function PoolsTable() {
                       <td className="num px-3 py-2.5 text-right">
                         {r.tvl !== undefined ? formatUsd(r.tvl, { compact: true }) : "—"}
                       </td>
-                      <td className="num px-3 py-2.5 text-right">
-                        {activity.data ? (
-                          r.unpriced && !r.volume ? (
-                            "unpriced"
-                          ) : (
-                            formatUsd(r.volume ?? 0, { compact: true })
-                          )
-                        ) : (
-                          <Skeleton className="h-4 w-14" />
-                        )}
-                      </td>
-                      <td className="num px-3 py-2.5 text-right">
-                        {activity.data ? (
-                          formatUsd(r.fees ?? 0, { compact: true })
-                        ) : (
-                          <Skeleton className="h-4 w-12" />
-                        )}
-                      </td>
-                      <td className="num px-3 py-2.5 text-right">
-                        {r.farmApr !== undefined ? (
-                          <span title="Approximate">
-                            ≈ {formatPercent(r.farmApr, { decimals: r.farmApr >= 100 ? 0 : 1 })}
-                          </span>
-                        ) : (
-                          <span
-                            className="text-ink-subtle"
-                            title={r.stakedPct === 0 ? "Nobody has staked this LP yet" : undefined}
-                          >
-                            {r.stakedPct === 0 ? "no stakers" : "—"}
-                          </span>
-                        )}
-                      </td>
+                      <td className="num px-3 py-2.5 text-right">{volumeOf(r)}</td>
+                      <td className="num px-3 py-2.5 text-right">{feesOf(r)}</td>
+                      <td className="num px-3 py-2.5 text-right">{aprOf(r)}</td>
                       <td className="px-3 py-2.5">
-                        <div className="flex justify-end">
-                          {activity.data ? (
-                            <Sparkline points={r.spark} label={`${r.label} price history`} />
-                          ) : (
-                            <Skeleton className="h-6 w-24" />
-                          )}
-                        </div>
+                        <div className="flex justify-end">{sparkOf(r)}</div>
                       </td>
                     </tr>
                     {expanded && (
                       <tr className="border-b border-line bg-bg-raised/40">
                         <td colSpan={6} className="px-5 py-4">
-                          <div className="flex flex-wrap items-start justify-between gap-6 text-sm">
-                            <dl className="grid grid-cols-2 gap-x-6 gap-y-1">
-                              <dt className="text-ink-muted">Reserve {r.sym0}</dt>
-                              <dd className="num">{r.reserve0}</dd>
-                              <dt className="text-ink-muted">Reserve {r.sym1}</dt>
-                              <dd className="num">{r.reserve1}</dd>
-                              <dt className="text-ink-muted">Swaps in window</dt>
-                              <dd className="num">{r.swaps}</dd>
-                              <dt className="text-ink-muted">LP staked in farm</dt>
-                              <dd className="num">{r.stakedPct}%</dd>
-                              <dt className="text-ink-muted">Fee APR</dt>
-                              <dd className="num">
-                                {r.feeApr !== undefined ? (
-                                  `≈ ${formatPercent(r.feeApr)}`
-                                ) : (
-                                  <span className="text-ink-subtle">needs 24h of history</span>
-                                )}
-                              </dd>
-                            </dl>
-                            <div className="flex flex-wrap gap-2">
-                              <Link
-                                to={`/liquidity/add?a=${r.sym0}&b=${r.sym1}`}
-                                className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-ink"
-                              >
-                                Add
-                              </Link>
-                              <Link
-                                to={`/liquidity/remove?pair=${r.address}`}
-                                className="rounded-lg border border-line px-3 py-1.5 hover:border-line-strong"
-                              >
-                                Remove
-                              </Link>
-                              <Link
-                                to={`/farms?pid=${r.pid}`}
-                                className="rounded-lg border border-line px-3 py-1.5 text-ink-muted hover:border-line-strong"
-                              >
-                                Stake (Farms, phase 9)
-                              </Link>
-                            </div>
-                          </div>
+                          {detailsOf(r)}
                         </td>
                       </tr>
                     )}

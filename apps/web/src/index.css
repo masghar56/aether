@@ -57,6 +57,14 @@
 }
 
 /* Translucent glass with a 1px luminous border. */
+/* Focus ring for a field box whose <input> draws no outline of its own (the box is the control). */
+@utility focus-ring-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
 @utility glass {
   background: linear-gradient(180deg, var(--color-panel-strong), var(--color-panel));
   backdrop-filter: blur(18px) saturate(140%);

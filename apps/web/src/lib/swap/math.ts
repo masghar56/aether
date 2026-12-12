@@ -70,17 +70,6 @@ export function priceImpactPct(
   return Number(((ideal - actual) * 1_000_000n) / ideal) / 10_000;
 }
 
-/** Spot price of one whole tokenIn in tokenOut along the path (fee excluded), as a float. */
-export function spotPrice(
-  hops: readonly HopReserves[],
-  decimalsIn: number,
-  decimalsOut: number,
-): number {
-  let p = 1;
-  for (const h of hops) p *= Number(h.reserveOut) / Number(h.reserveIn);
-  return p * 10 ** (decimalsIn - decimalsOut);
-}
-
 export type ImpactTier = "low" | "medium" | "high" | "blocked";
 
 export const IMPACT_MEDIUM_PCT = 1;

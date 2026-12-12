@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { popIn } from "@/components/motion/transitions";
 
@@ -144,7 +144,7 @@ export function Dropdown({
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div
+          <m.div
             {...popIn}
             id={menuId}
             role="menu"
@@ -184,7 +184,7 @@ export function Dropdown({
                 {item.trailing}
               </button>
             ))}
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

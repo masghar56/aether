@@ -1,18 +1,19 @@
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { RootErrorPage } from "@/components/RootErrorPage";
-import AnalyticsPage from "@/pages/AnalyticsPage";
-import FarmsPage from "@/pages/FarmsPage";
-import FaucetPage from "@/pages/FaucetPage";
-import LimitPage from "@/pages/LimitPage";
-import AddLiquidityPage from "@/pages/AddLiquidityPage";
-import LiquidityPage from "@/pages/LiquidityPage";
-import RemoveLiquidityPage from "@/pages/RemoveLiquidityPage";
-import WrapPage from "@/pages/WrapPage";
 import NotFoundPage from "@/pages/NotFoundPage";
-import PoolsPage from "@/pages/PoolsPage";
-import PortfolioPage from "@/pages/PortfolioPage";
-import SwapPage from "@/pages/SwapPage";
+import {
+  AddLiquidityPage,
+  AnalyticsPage,
+  FarmsPage,
+  FaucetPage,
+  LiquidityPage,
+  PoolsPage,
+  PortfolioPage,
+  RemoveLiquidityPage,
+  SwapPage,
+  WrapPage,
+} from "@/pages/lazyPages";
 import { DEFAULT_ROUTE } from "@/routes";
 
 export const routeObjects: RouteObject[] = [
@@ -23,7 +24,6 @@ export const routeObjects: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to={DEFAULT_ROUTE} replace /> },
       { path: "swap", element: <SwapPage /> },
-      { path: "limit", element: <LimitPage /> },
       { path: "liquidity", element: <LiquidityPage /> },
       { path: "liquidity/add", element: <AddLiquidityPage /> },
       { path: "liquidity/remove", element: <RemoveLiquidityPage /> },

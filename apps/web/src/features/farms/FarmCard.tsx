@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { announce } from "@/stores/announcerStore";
 import { Link } from "react-router";
 import { formatUnits, type Address } from "viem";
 import { useConfig } from "wagmi";
@@ -14,7 +15,7 @@ import { readFarmOutcome, sendFarmWrite, type FarmTxOutcome } from "@/lib/farms/
 import { getFarmButtonState, getHarvestState, type FarmBusy } from "@/lib/farms/buttonState";
 import { farmAmount, formatMultiplier, type Runway } from "@/lib/farms/math";
 import type { FarmRow } from "@/lib/farms/rows";
-import { formatPercent, formatTokenAmount, formatUsd } from "@/lib/format";
+import { formatApr, formatPercent, formatTokenAmount, formatUsd } from "@/lib/format";
 import { sendApprove } from "@/lib/swap/execute";
 import type { ChainStatus } from "@/lib/swap/buttonState";
 import { EmergencyWithdrawModal } from "./EmergencyWithdrawModal";
@@ -77,7 +78,17 @@ export function FarmCard(p: FarmCardProps) {
       send: () => sendFarmWrite(config, { chainId: p.chainId, farm: p.farm, account, write }),
     });
     if (res.ok && res.receipt) {
-      setOutcome(readFarmOutcome(res.receipt.logs, { farm: p.farm, account }));
+      const o = readFarmOutcome(res.receipt.logs, { farm: p.farm, account });
+      setOutcome(o);
+      // The outcome box below is visual; say what was paid or forfeited.
+      if (o?.shortfall)
+        announce(
+          `The farm ran short: owed ${fmtReward(o.shortfall.requested)} ${p.rewardSymbol}, paid ${fmtReward(o.shortfall.paid)}. The rest is forfeited.`,
+          { assertive: true },
+        );
+      else if (o?.emergencyAmount !== undefined)
+        announce(`Returned ${fmtLp(o.emergencyAmount)} LP. Pending rewards were forfeited.`);
+      else if (o && o.paid > 0n) announce(`Received ${fmtReward(o.paid)} ${p.rewardSymbol}.`);
       setInput("");
       setIsMax(false);
     }
@@ -174,7 +185,7 @@ export function FarmCard(p: FarmCardProps) {
               <button
                 type="button"
                 aria-label="How APR is estimated"
-                className="text-ink-subtle hover:text-ink"
+                className="-m-1 inline-flex size-6 items-center justify-center text-ink-subtle hover:text-ink"
               >
                 <Icon name="info" size={14} />
               </button>
@@ -182,10 +193,12 @@ export function FarmCard(p: FarmCardProps) {
           </span>
         </dt>
         <dd className="num text-right">
-          {row.apr !== undefined ? (
-            <span title="Approximate">
-              ≈ {formatPercent(row.apr, { decimals: row.apr >= 100 ? 0 : 1 })}
+          {p.runway.level === "empty" ? (
+            <span className="text-warning" title="The farm has no AETH left to pay">
+              0% (unfunded)
             </span>
+          ) : row.apr !== undefined ? (
+            <span title="Approximate">≈ {formatApr(row.apr)}</span>
           ) : (
             <span className="text-ink-subtle">{row.totalStaked === 0n ? "no stakers" : "—"}</span>
           )}
@@ -246,13 +259,13 @@ export function FarmCard(p: FarmCardProps) {
         </p>
       ) : (
         <div className="flex flex-col gap-2">
-          <div role="tablist" aria-label="Stake or unstake" className="flex gap-1 text-sm">
+          {/* A two-way toggle, not tabs (no tab panels, no arrow-key model): pressed buttons. */}
+          <div role="group" aria-label="Stake or unstake" className="flex gap-1 text-sm">
             {(["stake", "unstake"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
-                role="tab"
-                aria-selected={mode === m}
+                aria-pressed={mode === m}
                 onClick={() => {
                   setMode(m);
                   setInput("");
@@ -287,7 +300,7 @@ export function FarmCard(p: FarmCardProps) {
                 setIsMax(false);
                 setInput(e.target.value.replace(",", "."));
               }}
-              className="num h-11 min-w-0 flex-1 rounded-[var(--radius-control)] border border-line bg-bg-raised/60 px-3 outline-none focus:border-primary/60"
+              className="num h-11 min-w-0 flex-1 rounded-[var(--radius-control)] border border-line bg-bg-raised/60 px-3 focus:border-primary/60"
             />
             <Button
               variant="ghost"
@@ -335,7 +348,6 @@ export function FarmCard(p: FarmCardProps) {
       {outcome &&
         (outcome.paid > 0n || outcome.shortfall || outcome.emergencyAmount !== undefined) && (
           <div
-            role={outcome.shortfall ? "alert" : "status"}
             className={cn(
               "rounded-xl border px-3 py-2 text-sm",
               outcome.shortfall

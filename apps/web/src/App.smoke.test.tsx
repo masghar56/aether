@@ -37,8 +37,11 @@ const { Toaster } = await import("@/components/ui/Toaster");
 const ACCOUNT = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 
 function renderApp(path = "/") {
-  const [local] = DEPLOYED_CHAINS.map(toViemChain);
-  if (!local) throw new Error("mocked deployment missing");
+  const [chain] = DEPLOYED_CHAINS.map(toViemChain);
+  if (!chain) throw new Error("mocked deployment missing");
+  // The stub RPC below serves plain methods only, so no Multicall3 (viem would otherwise batch
+  // reads, even eth_getBalance, through it).
+  const local = { ...chain, contracts: {} };
   const config = createConfig({
     chains: [local],
     connectors: [mock({ accounts: [ACCOUNT] })],
@@ -69,19 +72,23 @@ function renderApp(path = "/") {
 describe("app shell", () => {
   it("redirects / to /swap and renders the swap panel", async () => {
     renderApp("/");
-    expect(await screen.findByRole("heading", { level: 1, name: "Swap" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Swap" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     // The mocked deployment has no tokens, so nothing is preselected.
     expect(screen.getByRole("button", { name: "Select a token" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Recent activity" })).toBeInTheDocument();
   });
 
-  it("still shows honest placeholders for unbuilt pages", async () => {
+  it("has no /limit page: limit orders are deferred and documented, not a stub tab", async () => {
     renderApp("/limit");
-    expect(await screen.findByText("Deferred")).toBeInTheDocument();
-    expect(screen.getByText(/has no functionality yet/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1 })).not.toHaveTextContent(/limit/i);
+    const [desktopNav] = await screen.findAllByRole("navigation", { name: "Primary" });
+    if (!desktopNav) throw new Error("nav missing");
+    expect(within(desktopNav).queryByRole("link", { name: "Limit" })).toBeNull();
   });
 
-  it("has a tab for each of the 8 pages and navigates between them", async () => {
+  it("has a tab for each of the 7 pages and navigates between them", async () => {
     const user = userEvent.setup();
     renderApp("/swap");
     const [desktopNav] = await screen.findAllByRole("navigation", { name: "Primary" });
@@ -89,7 +96,6 @@ describe("app shell", () => {
     const links = within(desktopNav).getAllByRole("link");
     expect(links.map((l) => l.textContent)).toEqual([
       "Swap",
-      "Limit",
       "Liquidity",
       "Pools",
       "Farms",
@@ -105,12 +111,6 @@ describe("app shell", () => {
     renderApp("/portfolio");
     expect(await screen.findByRole("heading", { level: 1, name: "Portfolio" })).toBeInTheDocument();
     expect(screen.getByText(/Connect a wallet to see your tokens/)).toBeInTheDocument();
-  });
-
-  it("marks limit orders as deferred (no LimitOrderBook contract)", async () => {
-    renderApp("/limit");
-    expect(await screen.findByText("Deferred")).toBeInTheDocument();
-    expect(screen.getByText(/LimitOrderBook/)).toBeInTheDocument();
   });
 
   it("renders the faucet page with the no-wallet state and the native-gas note", async () => {

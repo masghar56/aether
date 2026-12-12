@@ -1,24 +1,50 @@
 # Aether
 
-A Uniswap-V2-style AMM DEX for EVM **testnets**, with a React front-end.
+**A Uniswap-V2-style AMM DEX for seven EVM testnets, with a React front-end.** You can swap,
+add and remove liquidity, stake LP tokens in a farm, claim test tokens from a faucet, and see
+your portfolio and protocol analytics across chains.
 
-## Quickstart (local, one command)
+> ⚠️ **Testnet only.**
+>
+> - Every token here is a free test token with no value.
+> - The contracts have **not been audited**.
+> - Never deploy them to a mainnet, and never put a key that holds real funds in `.env`.
+
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+· MIT licensed
+
+| Swap                                                         | Pools                                              | Farms                                        |
+| ------------------------------------------------------------ | -------------------------------------------------- | -------------------------------------------- |
+| ![Swap with a live quote](docs/screenshots/swap-desktop.png) | ![Pools table](docs/screenshots/pools-desktop.png) | ![Farms](docs/screenshots/farms-desktop.png) |
+
+| Portfolio                                            | Analytics                                            | Phone (390 px)                                                  |
+| ---------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------- |
+| ![Portfolio](docs/screenshots/portfolio-desktop.png) | ![Analytics](docs/screenshots/analytics-desktop.png) | ![Pools as cards on a phone](docs/screenshots/pools-mobile.png) |
+
+Every page, at 1440 px and 390 px, is in [`docs/screenshots/`](docs/screenshots). They're real
+captures against a local chain (`node apps/web/scripts/screenshots.mjs`), not mock-ups.
+
+## Quickstart
 
 Needs Node ≥ 20 and pnpm 10.
 
 ```bash
-pnpm i
-pnpm dev:local
+pnpm i && pnpm dev:local
 ```
 
-`dev:local` starts a Hardhat node on `127.0.0.1:8545`, waits until it answers, deploys every contract
-(tokens, pools, farm), exports the ABIs for the web app, and starts the dev server at
-<http://localhost:5173>. **Ctrl+C stops all of it**, node included. It runs the same in Windows CMD,
-PowerShell and bash. If port 8545 is already taken it tells you what's there and exits; stop that
-process, or deploy onto it by hand (`pnpm contracts deploy:local --yes`,
-`pnpm contracts export-abis --local`, `pnpm web dev`).
+That one command does all of this:
 
-Each run starts a fresh chain, so it redeploys every time (about 20 s).
+1. Starts a Hardhat node on `127.0.0.1:8545`.
+2. Deploys everything: tokens, 7 seeded pools, the funded farm, and Multicall3.
+3. Exports the ABIs for the web app.
+4. Serves the app at <http://localhost:5173>.
+
+**Ctrl+C stops all of it**, node included. It behaves the same in CMD, PowerShell and bash.
+
+- **Port 8545 taken:** it tells you what holds the port and exits. Stop that process, or deploy
+  onto it by hand: `pnpm contracts deploy:local --yes`, `pnpm contracts export-abis --local`,
+  `pnpm web dev`.
+- **Every run starts a fresh chain**, so it redeploys each time (about 20 s).
 
 ### MetaMask on the local chain
 
@@ -33,21 +59,193 @@ Each run starts a fresh chain, so it redeploys every time (about 20 s).
 
 2. **Import a funded account**: _Add account_ → _Import account_ → paste Hardhat's dev key #0
    `0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80`
-   (address `0xf39F…2266`, 10 000 ETH; it is also the deployer and owns the test tokens).
-3. Every run restarts the chain, so MetaMask's cached nonce is stale: _Settings → Advanced →
-   Clear activity tab data_ if a transaction gets stuck as "nonce too high".
+   (address `0xf39F…2266`, 10 000 ETH). It's also the deployer, and it owns the test tokens.
+3. **If a transaction gets stuck as "nonce too high":** every run restarts the chain, so
+   MetaMask's cached nonce is stale. Go to _Settings → Advanced → Clear activity tab data_.
 
-> ⚠️ **The Hardhat dev keys are public.** Everyone knows them; bots sweep any real funds sent to
-> them on any live network within seconds. Use this key only on chain 31337, preferably in a
-> separate browser profile, and never send it anything of value. More generally, this project is
-> testnet-only: never put a key that holds real funds in `.env`.
+> ⚠️ **The Hardhat dev keys are public.** Everyone knows them, and bots sweep any real funds sent
+> to them on a live network within seconds. Use this key only on chain 31337, preferably in a
+> separate browser profile.
 
-## What's here
+## Architecture
 
-- `packages/contracts`: Hardhat 2, Solidity 0.8.24. Factory/Pair/Router, test tokens with faucets,
-  a MasterChef-style farm, a resumable deploy pipeline.
-- `apps/web`: Vite + React 18 + wagmi v2: swap, liquidity, pools, farms.
+```
+packages/contracts   Solidity 0.8.24 + Hardhat 2: AMM, router, tokens, farm, deploy pipeline
+apps/web             Vite + React 18 + wagmi v2 / viem: the app
+```
 
-`pnpm build`, `pnpm test`, `pnpm lint` and `pnpm typecheck` run across the workspace. Project
-conventions, the deploy pipeline and the supported testnets are documented in
-[`CLAUDE.md`](CLAUDE.md).
+`CLAUDE.md` is the detailed engineering notebook: the conventions, every rule each phase set, and
+the gotchas.
+
+### Contracts
+
+| Contract                  | What it does                                                                                                                                                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AetherFactory`           | Creates one pair per token pair with CREATE2; holds the protocol-fee switch                                                                                           |
+| `AetherPair` (+ LP ERC20) | The pool: x·y=k, 0.30% swap fee, optional 1/6 protocol fee, TWAP price accumulators, flash swaps; the LP token supports EIP-2612 `permit`                             |
+| `AetherRouter02`          | Add/remove liquidity (incl. native ETH and permit), the 6 swap variants, multi-hop paths, deadlines and slippage limits                                               |
+| `WETH9`                   | Deployed per chain with the native symbol (WETH, WPOL, WBNB, WAVAX)                                                                                                   |
+| `TestToken`               | USDC, USDT, DAI, WBTC, LINK and AETH: a faucet (1000 per 12 h per address) and a hard supply cap                                                                      |
+| `MasterFarm`              | MasterChef-style LP staking that pays AETH from a **pre-funded balance**. It never mints; when the balance runs short it pays what it has and emits `RewardShortfall` |
+
+Errors are custom (`AetherPair__InsufficientLiquidity`, …). The app turns each one into a sentence.
+The router never hard-codes `INIT_CODE_PAIR_HASH`; it asks the factory for the pair address, so
+recompiling can't silently send funds to the wrong address. The contract tests have 100% line
+coverage on core, periphery and libraries. They include a 200-step stateful fuzz test that checks
+the invariants after every step.
+
+### AMM math
+
+- **Swap.** Output for an exact input:
+  `out = (in·997·R_out) / (R_in·1000 + in·997)`. The 0.30% fee stays in the pool, which is how
+  LPs earn.
+- **Liquidity.** The first deposit mints `√(x·y) − 1000` LP tokens; the 1000 are locked forever.
+  Later deposits mint in proportion to the reserves. Removing liquidity pays out your share of
+  both reserves.
+- **Protocol fee.** When it's on, the protocol fee is 1/6 of the growth in `√k`, minted to the
+  fee address at the next liquidity event (`kLast`).
+- **App math.** The app mirrors these formulas exactly with `bigint`, and the mirrors are tested
+  against the contracts. Price impact is execution price vs spot price along the path, with the
+  LP fee shown separately.
+
+### Frontend data layer
+
+- **Chains.** The app's chains are exactly the exported deployments (`src/generated`).
+  - Each chain has a public RPC plus a fallback; reads are batched and go through **Multicall3**.
+  - A quote tries four routes: direct, and one hop through WETH, USDC or AETH. It reads them in a
+    single `eth_call` and refreshes on every block. Measured on a local node, a quote takes
+    **≈ 370 ms** from typing to an on-screen price, including the 250 ms debounce. (It was 4.4 s
+    before phase 12.)
+- **Prices.** They are **pool-derived**: USDC = $1, and every other price comes through Aether's
+  own pools. There is no oracle.
+- **History.** Volume, fees, charts and the swap feed come from `eth_getLogs`, scanned in
+  adaptive chunks and cached in `localStorage`.
+- **Writes.** Every write is simulated before it's sent, so a revert comes back as a sentence
+  before your wallet opens. It then goes through one lifecycle (`useTxRunner`): signing →
+  pending → confirmed/failed, with a toast, a local history entry, and a screen-reader
+  announcement.
+- **Bundle.** Routes load lazily. The first chunk is 175 kB (58 kB gzipped), and the wallet SDKs
+  load only when you pick that wallet.
+
+### Deploy pipeline
+
+`pnpm contracts deploy:<chain>` is a **dry run**. It prints the plan, the gas × fee estimate plus
+the native seeding cost, and a balance check that names the chain's faucet. Add `--yes` to
+deploy:
+
+- **Resumable.** State goes to `deployments/<chainId>.json` after every transaction. A tx hash is
+  saved before waiting for its receipt, and each step decides "done?" from on-chain state, so an
+  interrupted deploy can be resumed and never sends a duplicate.
+- **What it deploys.** Tokens, factory, router and WETH9, then the farm (funded with its AETH
+  budget), 7 seeded pairs and the farm pools. It then checks the end-of-deploy invariants.
+- **Afterwards.** `seed:<chain>` makes real swaps for chart history, `verify:<chain>` verifies on
+  the explorer, and `export-abis` writes the typed ABIs and addresses for the web app.
+
+## Deployed addresses
+
+<!-- deployed-addresses:begin (generated: pnpm contracts readme:addresses) -->
+
+_No public deployment yet._ Every chain is configured, but the deployer hasn't been funded
+from the faucets, so nothing is live on a public testnet. Run it locally with
+`pnpm dev:local`; this table fills itself in from `packages/contracts/deployments/` after
+the first `deploy:<chain> --yes`.
+
+<!-- deployed-addresses:end -->
+
+## Deploying to a new chain
+
+1. **Add the chain** to `packages/contracts/config/chains.ts`, the only place chain data lives:
+   - id
+   - native currency
+   - public RPC + fallback (from different providers)
+   - explorer
+   - faucets
+   - accent colour
+   - block time
+   - `rpcEnv`
+
+   Then add its deploy parameters in `config/deploy.ts`:
+   - wrapped-native name/symbol
+   - native USD price (testnet fiction)
+   - block time used for `rewardPerBlock`
+
+   The Hardhat network and the npm scripts follow from these. Mirror the existing
+   `deploy:<chain>` / `seed:<chain>` / `verify:<chain>` scripts in
+   `packages/contracts/package.json`.
+
+2. **Make a fresh testnet-only key**, put it in `.env` as `PRIVATE_KEY`, and fund it from the
+   faucet the dry run names.
+3. Run `pnpm contracts deploy:<chain>` (dry run). Check the cost and the warnings: shallow WETH
+   pools, block-time drift.
+4. Run `pnpm contracts deploy:<chain> --yes`. If it's interrupted, rerun the same command; it
+   resumes.
+5. Optionally, `pnpm contracts seed:<chain> --count 120 --delay 60000` makes real trades for
+   chart history.
+6. Run `pnpm contracts verify:<chain>`. See `.env.example` for explorer keys.
+7. Run `pnpm contracts export-abis` and `pnpm contracts readme:addresses`, then commit
+   `deployments/<chainId>.json`, `apps/web/src/generated/` and this README. The app picks the
+   chain up from the generated files; nothing else changes.
+
+## Known limitations
+
+- **Shallow WETH pools.** Only the wrapped-native side of a pool costs real (faucet) money, so
+  WETH/USDC, WETH/AETH and LINK/WETH are seeded with 0.02 ETH per side, about $60. Their prices
+  are right, but a $100 trade moves them by more than 5%. The app says so, and blocks trades with
+  more than 15% impact unless you turn on expert mode. Token/token pools are deep ($0.5–1M per
+  side).
+- **Sparse chart history.** Charts show only real swaps since the deploy: on-chain timestamps
+  can't be backdated, and nothing is fabricated or interpolated. Every chart states how many
+  points it has and over what window. Nothing is annualised until there's a day of data.
+- **Prices come from the pools, not an oracle.** USD values are only as meaningful as the
+  testnet pools. Native USD prices for POL, BNB and AVAX are fixed fictions.
+- **Limit orders are deferred.** They need an on-chain order book and a keeper to fill orders,
+  which haven't been built. There is no `/limit` page rather than a page that does nothing.
+- **No bridge.** A real bridge needs a relayer we don't run, and a mock one would be a fake
+  feature.
+- **No audit.** The contracts are well tested (165 contract tests, fuzzing, 100% line coverage
+  on core/periphery), but tests are not an audit. Testnet use only.
+- **Farm APR is approximate.** It assumes the configured block time, and on Arbitrum it uses L1
+  blocks. A dust-sized stake gives an absurd APR, so it's shown as a bound. When the farm's
+  balance runs out, harvests pay what's left and the rest is forfeited. The app warns as the
+  runway shrinks.
+- **The first public deploy hasn't happened yet** (the deployer needs faucet funds). Until then,
+  a production build shows setup instructions instead of the app.
+
+## Contributing and tests
+
+```bash
+pnpm build        # compile contracts (+ typechain) and build the web app
+pnpm test         # contracts (mocha) + web unit (vitest/jsdom) + web integration (real hardhat node)
+pnpm lint         # ESLint (typescript-eslint strict, react-hooks)
+pnpm typecheck    # tsc strict across the workspace
+pnpm format       # Prettier (run from the repo root)
+```
+
+CI (`.github/workflows/ci.yml`) runs build, typecheck, lint, the format check and every test on
+each push and pull request. The **web integration tests** start their own Hardhat node on :8546
+and run the real deploy. Swaps, liquidity, farms, the faucet and the portfolio then run against
+real contracts, with only the wallet popup mocked.
+
+**Browser checks.** These use Playwright Chromium against `pnpm dev:local`. Run
+`pnpm web exec playwright install chromium` once first.
+
+| Script (in `apps/web/scripts/`) | Checks                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `screenshots.mjs`               | Every page at 1440/390 px, horizontal overflow, console errors; also writes the og:image                 |
+| `a11y-check.mjs`                | axe-core (WCAG 2.2 AA) on every page and open modal, connected and not                                   |
+| `keyboard-check.mjs`            | Swap, add liquidity and stake done keyboard-only: reachability, visible focus, modal trap, announcements |
+| `edge-check.mjs`                | RPC down, wallet on an undeployed chain, wallet locked, empty farm, zero balances, first visit           |
+| `motion-check.mjs`              | Canvas animation, reduced motion, "Reduce effects", fps per page                                         |
+| `quote-timing.mjs`              | Time from typing to an on-screen quote, with the RPC calls it took                                       |
+| `load-check.mjs`                | Production build under a throttled phone profile: JS before usable, empty frames per route               |
+
+Before a PR, read the rules in [`CLAUDE.md`](CLAUDE.md). In particular:
+
+- Chain data lives only in `config/chains.ts`.
+- Every contract write goes through `simulateAndSend` + `useTxRunner`.
+- Every new revert reason gets a sentence in `lib/swap/errors.ts`.
+- Animate only transform and opacity.
+
+## License
+
+[MIT](LICENSE)

@@ -1,42 +1,45 @@
 /**
  * Schema of packages/contracts/deployments/<chainId>.json, the record a deploy leaves behind.
  * The frontend imports `deploymentSchema` / `Deployment` from here (via apps/web/src/generated),
- * so this file must stay free of Node-only imports.
+ * so this file must stay free of Node-only imports. It uses `zod/mini` (same validation,
+ * tree-shakable): the full `zod` build was 90 kB of the web app's initial chunk.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
-export const addressSchema = z
-  .string()
-  .regex(/^0x[0-9a-fA-F]{40}$/, "expected a 0x-prefixed 20-byte hex address")
-  .transform((v) => v as `0x${string}`);
+export const addressSchema = z.pipe(
+  z.string().check(z.regex(/^0x[0-9a-fA-F]{40}$/, "expected a 0x-prefixed 20-byte hex address")),
+  z.transform((v: string) => v as `0x${string}`),
+);
 
-export const hash32Schema = z
-  .string()
-  .regex(/^0x[0-9a-fA-F]{64}$/, "expected a 0x-prefixed 32-byte hex value")
-  .transform((v) => v as `0x${string}`);
+export const hash32Schema = z.pipe(
+  z.string().check(z.regex(/^0x[0-9a-fA-F]{64}$/, "expected a 0x-prefixed 32-byte hex value")),
+  z.transform((v: string) => v as `0x${string}`),
+);
 
 /** Big integers are stored as base-10 strings (JSON has no bigint). */
-export const uintStringSchema = z.string().regex(/^\d+$/, "expected a base-10 integer string");
+export const uintStringSchema = z
+  .string()
+  .check(z.regex(/^\d+$/, "expected a base-10 integer string"));
 
 export const tokenRoleSchema = z.enum(["market", "reward", "wrappedNative"]);
 
 export const deployedTokenSchema = z.object({
-  symbol: z.string().min(1),
-  name: z.string().min(1),
+  symbol: z.string().check(z.minLength(1)),
+  name: z.string().check(z.minLength(1)),
   address: addressSchema,
-  decimals: z.number().int().min(0).max(36),
+  decimals: z.int().check(z.minimum(0), z.maximum(36)),
   role: tokenRoleSchema,
 });
 
 export const deployedPairSchema = z.object({
   /** Human label in config order, e.g. "WETH/USDC" (not necessarily token0/token1 order). */
-  label: z.string().min(1),
+  label: z.string().check(z.minLength(1)),
   /** token0 / token1 in the pair's own (sorted) order: seededReserves follow it. */
   token0: addressSchema,
   token1: addressSchema,
   address: addressSchema,
   /** MasterFarm pool id staking this pair's LP. */
-  pid: z.number().int().nonnegative(),
+  pid: z.int().check(z.minimum(0)),
   /** [reserve0, reserve1] right after seeding, in raw token units. */
   seededReserves: z.tuple([uintStringSchema, uintStringSchema]),
 });
@@ -45,21 +48,21 @@ export const deployedPairSchema = z.object({
 export const seedTradeRunSchema = z.object({
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime(),
-  requested: z.number().int().nonnegative(),
-  executed: z.number().int().nonnegative(),
-  skipped: z.number().int().nonnegative(),
-  fromBlock: z.number().int().nonnegative(),
-  toBlock: z.number().int().nonnegative(),
-  perPair: z.record(z.string(), z.number().int().nonnegative()),
+  requested: z.int().check(z.minimum(0)),
+  executed: z.int().check(z.minimum(0)),
+  skipped: z.int().check(z.minimum(0)),
+  fromBlock: z.int().check(z.minimum(0)),
+  toBlock: z.int().check(z.minimum(0)),
+  perPair: z.record(z.string(), z.int().check(z.minimum(0))),
 });
 
 /** A finished deployment, as the frontend consumes it. */
 export const deploymentSchema = z.object({
   status: z.literal("complete"),
-  chainId: z.number().int().positive(),
-  name: z.string().min(1),
+  chainId: z.int().check(z.positive()),
+  name: z.string().check(z.minLength(1)),
   deployedAt: z.iso.datetime(),
-  gitCommit: z.string().min(1),
+  gitCommit: z.string().check(z.minLength(1)),
   deployer: addressSchema,
   /** keccak256 of AetherPair's creation code, as the factory reports it. */
   initCodeHash: hash32Schema,
@@ -68,7 +71,7 @@ export const deploymentSchema = z.object({
    * BLOCK SPACE: the RPC's own block numbers, i.e. L2 blocks on Arbitrum/Base/OP. Not comparable
    * with `params.farmStartBlock`, which is in the EVM's block.number space (L1 on Arbitrum).
    */
-  logScanFromBlock: z.number().int().nonnegative(),
+  logScanFromBlock: z.int().check(z.minimum(0)),
   contracts: z.object({
     factory: addressSchema,
     router: addressSchema,
@@ -90,11 +93,11 @@ export const deploymentSchema = z.object({
      * the L1 cadence (block.number there follows L1). The frontend's APR uses it. Optional: files
      * written before phase 8 don't have it.
      */
-    rewardBlockTimeMs: z.number().int().positive().optional(),
+    rewardBlockTimeMs: z.optional(z.int().check(z.positive())),
   }),
-  tokens: z.array(deployedTokenSchema).min(1),
+  tokens: z.array(deployedTokenSchema).check(z.minLength(1)),
   pairs: z.array(deployedPairSchema),
-  seedTrades: z.array(seedTradeRunSchema).default([]),
+  seedTrades: z._default(z.array(seedTradeRunSchema), []),
 });
 
 export type Deployment = z.output<typeof deploymentSchema>;
@@ -111,40 +114,42 @@ export type SeedTradeRun = z.output<typeof seedTradeRunSchema>;
  */
 export const deploymentStateSchema = z.object({
   status: z.enum(["partial", "complete"]),
-  chainId: z.number().int().positive(),
-  name: z.string().min(1),
+  chainId: z.int().check(z.positive()),
+  name: z.string().check(z.minLength(1)),
   deployer: addressSchema,
   startedAt: z.iso.datetime(),
-  deployedAt: z.iso.datetime().optional(),
-  gitCommit: z.string().optional(),
-  initCodeHash: hash32Schema.optional(),
+  deployedAt: z.optional(z.iso.datetime()),
+  gitCommit: z.optional(z.string()),
+  initCodeHash: z.optional(hash32Schema),
   /** See deploymentSchema.logScanFromBlock (RPC/L2 block space). */
-  logScanFromBlock: z.number().int().nonnegative().optional(),
-  contracts: z
-    .object({
-      factory: addressSchema.optional(),
-      router: addressSchema.optional(),
-      weth: addressSchema.optional(),
-      farm: addressSchema.optional(),
-    })
-    .default({}),
-  params: deploymentSchema.shape.params.optional(),
-  tokens: z.array(deployedTokenSchema).default([]),
-  pairs: z
-    .array(
+  logScanFromBlock: z.optional(z.int().check(z.minimum(0))),
+  contracts: z._default(
+    z.object({
+      factory: z.optional(addressSchema),
+      router: z.optional(addressSchema),
+      weth: z.optional(addressSchema),
+      farm: z.optional(addressSchema),
+    }),
+    {},
+  ),
+  params: z.optional(deploymentSchema.shape.params),
+  tokens: z._default(z.array(deployedTokenSchema), []),
+  pairs: z._default(
+    z.array(
       z.object({
-        label: z.string().min(1),
-        token0: addressSchema.optional(),
-        token1: addressSchema.optional(),
-        address: addressSchema.optional(),
-        pid: z.number().int().nonnegative().optional(),
-        seededReserves: z.tuple([uintStringSchema, uintStringSchema]).optional(),
+        label: z.string().check(z.minLength(1)),
+        token0: z.optional(addressSchema),
+        token1: z.optional(addressSchema),
+        address: z.optional(addressSchema),
+        pid: z.optional(z.int().check(z.minimum(0))),
+        seededReserves: z.optional(z.tuple([uintStringSchema, uintStringSchema])),
       }),
-    )
-    .default([]),
-  steps: z.record(z.string(), hash32Schema).default({}),
-  pending: z.object({ step: z.string(), hash: hash32Schema }).optional(),
-  seedTrades: z.array(seedTradeRunSchema).default([]),
+    ),
+    [],
+  ),
+  steps: z._default(z.record(z.string(), hash32Schema), {}),
+  pending: z.optional(z.object({ step: z.string(), hash: hash32Schema })),
+  seedTrades: z._default(z.array(seedTradeRunSchema), []),
 });
 
 export type DeploymentState = z.output<typeof deploymentStateSchema>;

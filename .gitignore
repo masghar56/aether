@@ -23,3 +23,6 @@ gasReporterOutput.json
 packages/contracts/deployments/31337.json
 packages/contracts/deployments/*.invalid-*.json
 apps/web/src/generated/chain31337.ts
+
+# browser-check output (edge-check.mjs default)
+.edge-check/

@@ -37,7 +37,8 @@
     "deploy:fuji": "cross-env HARDHAT_NETWORK=avalancheFuji ts-node --transpile-only scripts/deploy.ts",
     "seed:fuji": "cross-env HARDHAT_NETWORK=avalancheFuji ts-node --transpile-only scripts/seed-trades.ts",
     "verify:fuji": "cross-env HARDHAT_NETWORK=avalancheFuji ts-node --transpile-only scripts/verify.ts",
-    "export-abis": "ts-node --transpile-only scripts/export-abis.ts"
+    "export-abis": "ts-node --transpile-only scripts/export-abis.ts",
+    "readme:addresses": "ts-node --transpile-only scripts/readme-addresses.ts"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-chai-matchers": "^2.1.2",

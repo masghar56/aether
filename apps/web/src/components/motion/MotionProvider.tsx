@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { MotionConfig } from "framer-motion";
+import { LazyMotion, MotionConfig } from "framer-motion";
+
+const loadFeatures = () => import("./motionFeatures").then((m) => m.default);
 
 /**
  * Respects the OS "reduce motion" setting for every framer-motion animation below it:
@@ -8,5 +10,11 @@ import { MotionConfig } from "framer-motion";
  * useMotionLevel.)
  */
 export function MotionProvider({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  // LazyMotion + `m.*` components: the features (animation engine, layout) arrive in their own
+  // chunk. `strict` makes a stray `motion.*` (which would pull everything back in) throw.
+  return (
+    <LazyMotion features={loadFeatures} strict>
+      <MotionConfig reducedMotion="user">{children}</MotionConfig>
+    </LazyMotion>
+  );
 }

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { formatUnits } from "viem";
 import { Icon } from "@/components/ui/Icon";
 import { ImpactBar } from "@/components/ui/ImpactBar";
@@ -119,7 +119,7 @@ export function SwapDetails(p: {
       <Row label="Route">
         {/* Keyed by the route: the line draws in (scaleX) when the route changes, not per block. */}
         <span key={routeSymbols.join(">")} className="relative flex items-center justify-end gap-4">
-          <motion.span
+          <m.span
             aria-hidden="true"
             className="absolute inset-x-3 top-1/2 h-px origin-left bg-linear-to-r from-primary/70 to-secondary/70"
             initial={{ scaleX: 0 }}
@@ -127,7 +127,7 @@ export function SwapDetails(p: {
             transition={{ duration: 0.26, ease: [0.2, 0.8, 0.2, 1] }}
           />
           {routeSymbols.map((sym, i) => (
-            <motion.span
+            <m.span
               key={`${sym}-${i}`}
               className="relative inline-flex items-center gap-1 rounded-full border border-line bg-bg-raised py-0.5 pr-2 pl-0.5"
               initial={{ opacity: 0, scale: 0.85 }}
@@ -137,7 +137,7 @@ export function SwapDetails(p: {
               {i > 0 && <span className="sr-only">then</span>}
               <TokenIcon symbol={sym} size={16} />
               {sym}
-            </motion.span>
+            </m.span>
           ))}
         </span>
       </Row>

@@ -141,4 +141,30 @@ describe("Pools page", () => {
     expect(await screen.findByText(/of data/, {}, { timeout: 20_000 })).toBeInTheDocument();
     expect(screen.getByText(/Nothing is extrapolated/)).toBeInTheDocument();
   });
+
+  it("on a phone (< 640px) renders one card per pool, no table", async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      ...real(q),
+      matches: q.includes("max-width: 639.98px"),
+    })) as typeof window.matchMedia;
+    try {
+      renderAt("/pools");
+      const list = await screen.findByRole("list", { name: "Pools" }, { timeout: 20_000 });
+      expect(screen.queryByRole("table")).toBeNull();
+      const cards = within(list).getAllByRole("listitem");
+      expect(cards.length).toBe(d.pairs.length);
+      const card = within(list).getByRole("listitem", { name: "USDC/USDT pool" });
+      expect(card).toHaveTextContent(/TVL\s*\$2(\.0\d)?M/);
+      expect(card).toHaveTextContent(/Farm APR/);
+      // Sorting still works without column headers.
+      await userEvent.selectOptions(screen.getByLabelText("Sort by"), "label:1");
+      const labels = within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.getAttribute("aria-label"));
+      expect(labels).toEqual([...labels].sort());
+    } finally {
+      window.matchMedia = real;
+    }
+  });
 });

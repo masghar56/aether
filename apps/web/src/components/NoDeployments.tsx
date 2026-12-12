@@ -13,7 +13,10 @@ export function NoDeployments() {
         <p className="mt-2 text-ink-muted">
           The app only offers chains Aether is deployed on, and none has been exported yet.
         </p>
-        <pre className="num mt-4 overflow-x-auto rounded-xl bg-bg-raised p-4 text-sm text-ink-muted">
+        <pre
+          tabIndex={0}
+          className="num mt-4 overflow-x-auto rounded-xl bg-bg-raised p-4 text-sm text-ink-muted"
+        >
           {`pnpm contracts node                  # terminal 1
 pnpm contracts deploy:local --yes    # terminal 2
 pnpm contracts export-abis --local`}
