@@ -108,14 +108,15 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             ├── router.tsx    # route objects (exported for tests) + createAppRouter
             ├── routes.ts     # ROUTES: path, label, icon, roadmap phase, summary (drives tabs + stubs)
             ├── pages/        # <Name>Page.tsx route pages (default exports). Real: Swap, Wrap, Liquidity,
-            │                 #   AddLiquidity, RemoveLiquidity, Pools, Farms. Stubs: Limit (deferred),
-            │                 #   Portfolio, Faucet, Analytics
+            │                 #   AddLiquidity, RemoveLiquidity, Pools, Farms, Faucet. Stubs: Limit
+            │                 #   (deferred), Portfolio, Analytics
             ├── features/
             │   └── swap/     # SwapWidget (orchestrator), TokenAmountField, TokenSelectModal, SwapDetails,
             │                 #   PriceImpactNotice, ReviewSwapModal (review + tx lifecycle), RecentActivity,
             │                 #   SwapSettingsForm, useSwapExecution, defaultPair
             │   ├── liquidity/ # AddLiquidityPanel, RemoveLiquidityPanel (permit + fallback), MyPositions
             │   ├── pools/    # PoolsTable (sort, search, expand, sparkline, APR tooltip, coverage label)
+            │   ├── faucet/   # FaucetPanel (cards, countdown ring, claim all), NativeFaucetPanel
             │   ├── farms/    # FarmsList (funding header, sort, empty state), FarmCard (stake/unstake/harvest,
             │   │             #   outcome + shortfall), PendingReward (live ticker), EmergencyWithdrawModal
             │   └── wrap/     # WrapPanel (ETH ↔ WETH via WETH9 deposit/withdraw)
@@ -131,7 +132,8 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             ├── hooks/        # useActiveChainId, useChainDeployment, useSwitchToChain, useWalletEvents, useCopy,
             │                 #   useTokenList, useTokenBalances, usePoolPrices, useSwapQuote, useDebouncedValue,
             │                 #   useTxRunner (THE tx lifecycle), useChainStatus, usePairState, usePositions,
-            │                 #   usePools (snapshot + log-scan activity with progress), useFarms (per-block user reads)
+            │                 #   usePools (snapshot + log-scan activity with progress), useFarms (per-block user reads),
+            │                 #   useFaucet
             ├── stores/       # zustand: toastStore, swapSettingsStore, tokenPrefsStore (recent + imported tokens),
             │                 #   activityStore (all persisted ones go through lib/safeStorage)
             ├── lib/          # chainMeta (pure), deployedChains (from generated), wagmi, queryClient,
@@ -143,6 +145,8 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             │   ├── liquidity/ # PURE: math (mint/burn/quote mirrors, MINIMUM_LIQUIDITY), calls (add ×2, remove ×4),
             │   │             #   buttonState, urlTokens, findPair. CHAIN: actions (pair state, add, remove,
             │   │             #   signLpPermit, readPositions incl. farm userInfo)
+            │   ├── faucet/   # PURE: faucet (formatCountdown, getClaimButtonState, claimAllInSequence, cap).
+            │   │             #   CHAIN: actions (readFaucetState multicall + block time, sendFaucetClaim)
             │   ├── farms/    # PURE: math (share, multiplier, user rate, pending ticker, runway, farmAmount),
             │   │             #   buttonState (stake/unstake/harvest/emergency gate), rows (FarmRow + sort).
             │   │             #   CHAIN: actions (readFarmUser, sendFarmWrite, readFarmOutcome from receipt logs)
@@ -224,7 +228,10 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
       L1 caveat). 201 unit + 30 integration tests.
       **Limit orders are deferred, not part of phase 9**: they need an on-chain `LimitOrderBook` (plus a
       keeper to fill orders), which was never built in the contract phases. `/limit` is marked "Deferred".
-- [ ] **9b — Faucet page**: claim the TestToken faucets (1000 per token per 12 h) from the UI
+- [x] **9b — Faucet page**: a card per TestToken (balance, 1000 per claim, live hh:mm:ss countdown + ring
+      from `nextFaucetClaim`, re-enables at zero), claim all in sequence with progress (stops on a wallet
+      rejection, reports what succeeded), supply-cap disable, native-gas panel linking the chain's official
+      faucet (from `chains.ts`), all wallet/chain/cooldown states, link to /swap after a claim
 - [ ] **10 — Portfolio + analytics**: balances, LP positions, charts (lightweight-charts)
 - [ ] **11 — Animation pass** (framer-motion)
 - [ ] **12 — README + polish**
@@ -437,11 +444,28 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
     says what was paid and what was forfeited. `useTxRunner` returns the receipt for this.
   - New activity kinds: stake, unstake, harvest, emergencyWithdraw. MasterFarm errors have sentences in
     `lib/swap/errors.ts`.
+- **Phase 9b (faucet) rules**:
+  - Faucet tokens = deployment tokens except `wrappedNative` (WETH9 has no faucet). One multicall reads
+    `nextFaucetClaim`, `balanceOf`, `totalSupply`, `MAX_SUPPLY`, `FAUCET_AMOUNT` per token, plus the latest block.
+  - **Countdowns use the chain clock**: anchor = max(latest block timestamp, wall clock) at read time,
+    then extrapolated (`chainNow`). A local node can be ahead of the wall clock (evm_increaseTime) or have
+    an hours-old latest block while idle. One 1 s interval drives every countdown; at zero the button
+    re-enables from state alone, no refetch.
+  - The button is disabled (with the reason) when `totalSupply + FAUCET_AMOUNT > MAX_SUPPLY`, since the
+    revert would be opaque; < 1% of the cap left shows a note. `TestToken__CooldownActive(readyAt)` is
+    decoded with its argument (`describeCooldown`), not a static sentence.
+  - Claim all: `claimAllInSequence` waits for each receipt before the next (no nonce races); a wallet
+    rejection (`useTxRunner` now returns `rejected`) stops the batch, other failures are recorded and it
+    goes on. `describeClaimAll` reports succeeded / declined / not sent / failed.
+  - Native gas is never "claimable" here: the panel links `chainMeta.faucets` for the wallet's chain (all
+    testnets if it's an unknown chain; local says the dev accounts are pre-funded).
+  - An integration test that moves chain time must wrap it in `evm_snapshot`/`evm_revert`: the other
+    files build router deadlines from the wall clock.
 - **Run Prettier from the repo root** (`pnpm format` or `pnpm exec prettier --write apps/web/src` from root).
   From inside `apps/web` it doesn't see the root `.prettierignore` and reformats `src/generated/`.
 - **Integration test accounts** (one hardhat dev account per file, so files can't interfere):
   #1 `swap.integration`, #2 `SwapPage.integration`, #3 + #4 (signature-rejecting) `liquidity.integration`,
-  #5 `LiquidityPages.integration`, #6 + #7 `farms.integration`. Use #8+ for new files. `farms.integration`
+  #5 `LiquidityPages.integration`, #6 + #7 `farms.integration`, #8 `faucet.integration`. Use #9+ for new files. `farms.integration`
   also uses #0 (deployer = owner of MasterFarm and AETH) to underfund the farm, and restores the rate and
   refunds the balance in a `finally`, so later files see the deployed state.
 - **`pnpm dev:local`** (`scripts/dev-local.mjs`, plain Node so it needs no TS loader and no shell): port

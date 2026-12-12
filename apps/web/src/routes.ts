@@ -62,7 +62,7 @@ export const ROUTES: readonly RouteDef[] = [
     path: "/faucet",
     label: "Faucet",
     icon: "faucet",
-    phase: "9b",
+    phase: null, // built in phase 9b
     summary: "Claim test tokens from the TestToken faucets (1,000 per token every 12 hours).",
   },
   {

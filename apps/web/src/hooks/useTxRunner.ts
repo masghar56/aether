@@ -32,6 +32,7 @@ const NOUN: Record<ActivityKind, string> = {
   unstake: "Unstake",
   harvest: "Harvest",
   emergencyWithdraw: "Emergency withdraw",
+  faucet: "Faucet claim",
 };
 
 /** After a confirmed tx every balance, allowance, reserve and position read is stale. */
@@ -66,7 +67,7 @@ export function useTxRunner(chainId: number, account: Address | undefined) {
       summary: string;
       send: () => Promise<Hash>;
       onState: (s: TxState) => void;
-    }): Promise<{ ok: boolean; hash?: Hash; receipt?: TransactionReceipt }> => {
+    }): Promise<{ ok: boolean; hash?: Hash; receipt?: TransactionReceipt; rejected?: boolean }> => {
       const { kind, summary, onState } = p;
       if (!account) return { ok: false };
       onState({ phase: "signing", summary });
@@ -76,8 +77,9 @@ export function useTxRunner(chainId: number, account: Address | undefined) {
       } catch (e) {
         const error = describeSwapError(e);
         onState({ phase: "failed", summary, error });
-        if (!isUserRejection(e)) toast.error(`${NOUN[kind]} not sent`, error);
-        return { ok: false };
+        const rejected = isUserRejection(e);
+        if (!rejected) toast.error(`${NOUN[kind]} not sent`, error);
+        return { ok: false, rejected };
       }
       onState({ phase: "pending", summary, hash });
       const href = explorerTxUrl(chainId, hash);

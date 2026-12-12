@@ -51,6 +51,9 @@ const MESSAGES: Record<string, string> = {
   AetherERC20__PermitExpired: "The LP permit signature expired. Sign again.",
   AetherERC20__InsufficientAllowance: "The router isn't approved to move these LP tokens yet.",
   AetherERC20__InsufficientBalance: "You don't hold that many LP tokens.",
+  // Faucet (phase 9b)
+  TestToken__MaxSupplyExceeded:
+    "This token has reached its 1,000,000,000 supply cap, so nothing more can be minted.",
   // Farm (phase 9)
   MasterFarm__InsufficientStake: "You have less LP staked in this farm than that amount.",
   MasterFarm__InvalidPool: "This farm pool doesn't exist on this chain.",
@@ -61,10 +64,37 @@ const MESSAGES: Record<string, string> = {
   SafeERC20FailedOperation: "A token transfer to or from the farm failed.",
 };
 
+/** The decoded custom error's args, from the same cause chain as revertErrorName. */
+export function revertErrorArgs(error: unknown): readonly unknown[] | undefined {
+  let e: unknown = error;
+  for (let depth = 0; depth < 8 && e && typeof e === "object"; depth++) {
+    const o = e as { data?: { errorName?: unknown; args?: unknown }; cause?: unknown };
+    if (typeof o.data?.errorName === "string")
+      return Array.isArray(o.data.args) ? (o.data.args as unknown[]) : undefined;
+    e = o.cause;
+  }
+  return undefined;
+}
+
+/** TestToken__CooldownActive(readyAt): says when, since the static sentence can't. */
+export function describeCooldown(readyAt: bigint | undefined): string {
+  const base = "You already claimed this token from the faucet in the last 12 hours.";
+  if (readyAt === undefined) return base;
+  const at = new Date(Number(readyAt) * 1000).toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${base} It's ready again at ${at}.`;
+}
+
 /** One readable sentence for any swap/approve/quote failure. */
 export function describeSwapError(error: unknown): string {
   if (isUserRejection(error)) return "You rejected the request in your wallet.";
   const name = revertErrorName(error);
+  if (name === "TestToken__CooldownActive") {
+    const arg = revertErrorArgs(error)?.[0];
+    return describeCooldown(typeof arg === "bigint" ? arg : undefined);
+  }
   if (name) return MESSAGES[name] ?? `The transaction would revert (${name}).`;
   if (error && typeof error === "object") {
     const o = error as { shortMessage?: unknown; message?: unknown };

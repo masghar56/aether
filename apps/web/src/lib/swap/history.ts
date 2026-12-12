@@ -14,6 +14,7 @@ export const ACTIVITY_KINDS = [
   "unstake",
   "harvest",
   "emergencyWithdraw",
+  "faucet",
 ] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 

@@ -107,9 +107,11 @@ describe("app shell", () => {
     expect(screen.getByText(/LimitOrderBook/)).toBeInTheDocument();
   });
 
-  it("labels the faucet for phase 9b, and /bridge no longer exists", async () => {
+  it("renders the faucet page with the no-wallet state and the native-gas note", async () => {
     renderApp("/faucet");
-    expect(await screen.findByText("Coming in phase 9b")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Faucet" })).toBeInTheDocument();
+    expect(screen.getByText(/Connect a wallet to claim/)).toBeInTheDocument();
+    expect(screen.getByText(/Aether can't mint it/)).toBeInTheDocument();
   });
 
   it("renders a not-found page inside the shell (including the removed /bridge)", async () => {
