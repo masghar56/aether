@@ -2,12 +2,13 @@
   "name": "aether",
   "private": true,
   "version": "0.0.0",
-  "description": "Aether — multi-chain testnet DEX",
+  "description": "Aether \u2014 multi-chain testnet DEX",
   "packageManager": "pnpm@10.32.1",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
+    "dev:local": "node scripts/dev-local.mjs",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "lint": "eslint .",

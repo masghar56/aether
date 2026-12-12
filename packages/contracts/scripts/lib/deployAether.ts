@@ -116,10 +116,19 @@ export async function deployAether(
   const deployer = (await signer.getAddress()) as `0x${string}`;
 
   // ─────────────── state (loaded or fresh), saved after every step ───────────────
-  const existing = loadStateForDeploy(opts.deploymentsDir, chainId, {
-    isLocal: chainId === LOCAL_CHAIN_ID,
-    warn: log,
-  });
+  const isLocal = chainId === LOCAL_CHAIN_ID;
+  let existing = loadStateForDeploy(opts.deploymentsDir, chainId, { isLocal, warn: log });
+  // A restarted `hardhat node` is an empty chain: if none of the recorded contracts has code, the
+  // file describes a chain that no longer exists (its history, seed runs, block numbers are all
+  // stale). Start fresh. Local only: on a public chain that would mean a wrong RPC, not a reset.
+  if (isLocal && existing) {
+    const recorded = Object.values(existing.contracts).filter((a): a is `0x${string}` => !!a);
+    const codes = await Promise.all(recorded.map((a) => provider.getCode(a)));
+    if (recorded.length > 0 && codes.every((c) => c === "0x")) {
+      log(`  ${file} describes contracts this node doesn't have (node restarted): starting fresh.`);
+      existing = undefined;
+    }
+  }
   if (existing && existing.deployer.toLowerCase() !== deployer.toLowerCase()) {
     throw new Error(
       `${file} was started by ${existing.deployer}, but the current deployer is ${deployer}. ` +

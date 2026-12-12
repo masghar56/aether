@@ -31,6 +31,12 @@ export default tseslint.config(
     // CommonJS config files (e.g. packages/contracts/.solcover.js).
     files: ["**/*.cjs", "**/.solcover.js"],
     languageOptions: { sourceType: "commonjs", globals: globals.node },
+    rules: { "@typescript-eslint/no-require-imports": "off" }, // CommonJS: require is the import
+  },
+  {
+    // Root Node scripts (e.g. scripts/dev-local.mjs: plain JS so it runs without a TS loader).
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: globals.node },
   },
   {
     files: ["packages/contracts/**/*.ts"],

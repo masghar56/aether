@@ -32,6 +32,7 @@ typescript-eslint doesn't support TS 7 yet; Hardhat is the v2 line (v3 has a dif
 
 ```bash
 pnpm i                      # install
+pnpm dev:local              # node :8545 + deploy + export-abis + web dev, one command (scripts/dev-local.mjs)
 pnpm build                  # hardhat compile + web build
 pnpm test                   # all package tests
 pnpm lint | pnpm format     # eslint / prettier --write
@@ -59,6 +60,8 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
 ```
 .
 ├── CLAUDE.md                 # this file — keep current
+├── README.md                 # Quickstart (dev:local, MetaMask on 31337)
+├── scripts/                  # dev-local.mjs (pnpm dev:local) + lib/exit-with-parent.cjs
 ├── .env.example              # PRIVATE_KEY, <CHAIN>_RPC_URL ×7, ETHERSCAN_API_KEY, VITE_*
 ├── eslint.config.mjs         # single flat config for the whole repo
 ├── tsconfig.base.json        # strict base, extended by every package
@@ -410,6 +413,13 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
 - **Integration test accounts** (one hardhat dev account per file, so files can't interfere):
   #1 `swap.integration`, #2 `SwapPage.integration`, #3 + #4 (signature-rejecting) `liquidity.integration`,
   #5 `LiquidityPages.integration`. Use #6+ for new files.
+- **`pnpm dev:local`** (`scripts/dev-local.mjs`, plain Node so it needs no TS loader and no shell): port
+  check (names what holds 8545, then exits) → `hardhat node` → poll `eth_chainId` → deploy → export-abis
+  `--local` → Vite. Children are spawned as `node <script>`, never through pnpm/a shell. The node runs
+  under `scripts/lib/exit-with-parent.cjs`, which exits when its stdin pipe closes, so it dies even if
+  the parent is killed hard (Windows has no kill-the-group). The deploy treats a 31337.json whose
+  contracts have no code as a restarted node and starts fresh. Without a TTY, Vite exits on stdin EOF
+  (code 143): test it via `pnpm dev:local`, not a bare `node … < /dev/null`.
 - **Integration tests drive a real chain, not a real wallet.** `test-integration/globalSetup.ts` spawns
   `hardhat node` on :8546 (the node process itself, so kill() works on Windows), runs `scripts/deploy.ts`
   with `LOCALHOST_RPC_URL` (honoured by the `localhost` network in `hardhat.config.ts`), and `provide`s the

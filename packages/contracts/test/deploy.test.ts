@@ -286,6 +286,32 @@ describe("Deploy pipeline", function () {
       expect(readState(dir, LOCAL_CHAIN_ID)?.startedAt).to.be.a("string");
     });
 
+    it("local chain: a file whose contracts have no code (node restarted) starts fresh", async () => {
+      const dir = tmpDir("reset");
+      const [deployer] = await getSigners(1);
+      const ghost = "0x00000000000000000000000000000000000a37e1";
+      writeJson(deploymentPath(dir, LOCAL_CHAIN_ID), {
+        status: "complete",
+        chainId: LOCAL_CHAIN_ID,
+        name: "Hardhat (local)",
+        deployer: deployer.address,
+        startedAt: "2026-01-01T00:00:00.000Z",
+        contracts: { weth: ghost, factory: ghost },
+        steps: { "deploy:weth": `0x${"11".repeat(32)}` },
+      });
+      const lines: string[] = [];
+      const res = await deployAether(hre, {
+        deploymentsDir: dir,
+        confirm: true,
+        log: (l) => lines.push(l),
+      });
+      expect(lines.join("\n")).to.match(/node restarted\): starting fresh/);
+      expect(res.skipped).to.deep.equal([]);
+      const st = readState(dir, LOCAL_CHAIN_ID);
+      expect(st?.startedAt).to.not.equal("2026-01-01T00:00:00.000Z");
+      expect(st?.contracts.weth).to.not.equal(ghost);
+    });
+
     it("local chain: broken JSON takes the same warn-and-restart path", () => {
       const dir = tmpDir("badjson");
       writeBad(dir, "{ not json");
