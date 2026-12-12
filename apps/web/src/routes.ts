@@ -55,7 +55,7 @@ export const ROUTES: readonly RouteDef[] = [
     path: "/portfolio",
     label: "Portfolio",
     icon: "portfolio",
-    phase: "10",
+    phase: null, // built in phase 10
     summary: "Your token balances and LP positions across the pools.",
   },
   {
@@ -69,7 +69,7 @@ export const ROUTES: readonly RouteDef[] = [
     path: "/analytics",
     label: "Analytics",
     icon: "analytics",
-    phase: "10",
+    phase: null, // built in phase 10
     summary: "Price charts and pool activity from on-chain swap events.",
   },
 ];

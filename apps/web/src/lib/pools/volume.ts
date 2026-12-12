@@ -10,6 +10,11 @@ export interface SwapEvent {
   readonly amount1In: bigint;
   readonly amount0Out: bigint;
   readonly amount1Out: bigint;
+  /** Transaction hash and log index (scans since phase 10; absent in hand-built test events). */
+  readonly tx?: string;
+  readonly logIndex?: number;
+  /** The transaction's sender (tx.from), lowercased: the trader, even when `to` is the router. */
+  readonly trader?: string;
 }
 
 export interface SyncEvent {
@@ -95,7 +100,7 @@ export function aggregateActivity(
   return out;
 }
 
-function duration(sec: number): string {
+export function formatDuration(sec: number): string {
   if (sec < 60) return `${Math.max(0, Math.round(sec))} s`;
   if (sec < 3600) return `${Math.round(sec / 60)} min`;
   return `${Math.round((sec / 3600) * 10) / 10} h`.replace(".0 h", " h");
@@ -104,7 +109,7 @@ function duration(sec: number): string {
 /** "24h" when a full day is covered, else exactly how much: "last 37 min of data". */
 export function coverageLabel(coverageSec: number): { full: boolean; label: string } {
   if (coverageSec >= DAY) return { full: true, label: "24h" };
-  return { full: false, label: `last ${duration(coverageSec)} of data` };
+  return { full: false, label: `last ${formatDuration(coverageSec)} of data` };
 }
 
 /**

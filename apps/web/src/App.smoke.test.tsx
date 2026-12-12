@@ -76,8 +76,8 @@ describe("app shell", () => {
   });
 
   it("still shows honest placeholders for unbuilt pages", async () => {
-    renderApp("/portfolio");
-    expect(await screen.findByText("Coming in phase 10")).toBeInTheDocument();
+    renderApp("/limit");
+    expect(await screen.findByText("Deferred")).toBeInTheDocument();
     expect(screen.getByText(/has no functionality yet/)).toBeInTheDocument();
   });
 
@@ -99,6 +99,12 @@ describe("app shell", () => {
     ]);
     await user.click(within(desktopNav).getByRole("link", { name: "Pools" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Pools" })).toBeInTheDocument();
+  });
+
+  it("renders portfolio (no wallet) and analytics pages", async () => {
+    renderApp("/portfolio");
+    expect(await screen.findByRole("heading", { level: 1, name: "Portfolio" })).toBeInTheDocument();
+    expect(screen.getByText(/Connect a wallet to see your tokens/)).toBeInTheDocument();
   });
 
   it("marks limit orders as deferred (no LimitOrderBook contract)", async () => {

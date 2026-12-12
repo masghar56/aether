@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import {
   activityKey,
+  clearActivity,
   loadActivity,
   saveActivity,
   upsertActivity,
@@ -12,6 +13,8 @@ interface ActivityState {
   lists: Record<string, ActivityEntry[]>;
   ensureLoaded: (chainId: number, account: string) => void;
   record: (chainId: number, account: string, entry: ActivityEntry) => void;
+  /** Forgets the local history for one chain + account (nothing on-chain changes). */
+  clear: (chainId: number, account: string) => void;
 }
 
 export const useActivityStore = create<ActivityState>()((set, get) => ({
@@ -27,6 +30,10 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
     const next = upsertActivity(current, entry);
     saveActivity(chainId, account, next);
     set((s) => ({ lists: { ...s.lists, [key]: next } }));
+  },
+  clear: (chainId, account) => {
+    clearActivity(chainId, account);
+    set((s) => ({ lists: { ...s.lists, [activityKey(chainId, account)]: [] } }));
   },
 }));
 

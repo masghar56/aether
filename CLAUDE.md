@@ -108,14 +108,16 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             ├── router.tsx    # route objects (exported for tests) + createAppRouter
             ├── routes.ts     # ROUTES: path, label, icon, roadmap phase, summary (drives tabs + stubs)
             ├── pages/        # <Name>Page.tsx route pages (default exports). Real: Swap, Wrap, Liquidity,
-            │                 #   AddLiquidity, RemoveLiquidity, Pools, Farms, Faucet. Stubs: Limit
-            │                 #   (deferred), Portfolio, Analytics
+            │                 #   AddLiquidity, RemoveLiquidity, Pools, Farms, Faucet, Portfolio,
+            │                 #   Analytics. Stub: Limit (deferred)
             ├── features/
             │   └── swap/     # SwapWidget (orchestrator), TokenAmountField, TokenSelectModal, SwapDetails,
             │                 #   PriceImpactNotice, ReviewSwapModal (review + tx lifecycle), RecentActivity,
             │                 #   SwapSettingsForm, useSwapExecution, defaultPair
             │   ├── liquidity/ # AddLiquidityPanel, RemoveLiquidityPanel (permit + fallback), MyPositions
             │   ├── pools/    # PoolsTable (sort, search, expand, sparkline, APR tooltip, coverage label)
+            │   ├── portfolio/ # PortfolioView (totals, chains, allocation, holdings, LP), ActivityPanel
+            │   ├── analytics/ # AnalyticsView (stats, charts, top pools, recent swaps feed)
             │   ├── faucet/   # FaucetPanel (cards, countdown ring, claim all), NativeFaucetPanel
             │   ├── farms/    # FarmsList (funding header, sort, empty state), FarmCard (stake/unstake/harvest,
             │   │             #   outcome + shortfall), PendingReward (live ticker), EmergencyWithdrawModal
@@ -123,7 +125,8 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             ├── components/
             │   ├── ui/       # primitives: Panel, Button, Input, Modal (focus trap), Dropdown (menu),
             │   │             #   Skeleton, Toaster, Tooltip, TokenIcon (generated from symbol), Icon, Spinner,
-            │   │             #   TxStatusLine (last tx lifecycle + explorer link), Sparkline
+            │   │             #   TxStatusLine (last tx lifecycle + explorer link), Sparkline,
+            │   │             #   TimeSeriesChart (lightweight-charts line/histogram, text fallback w/o canvas)
             │   ├── layout/   # AppLayout, TopRail, TabDeck/BottomNav, GasIndicator, SettingsButton, ComingSoon
             │   ├── wallet/   # WalletButton (account menu), ConnectModal (EIP-6963 list, no-wallet state)
             │   ├── chain/    # ChainSwitcher, ChainBanner (+ presentational ChainBannerView), ChainDot
@@ -133,7 +136,7 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             │                 #   useTokenList, useTokenBalances, usePoolPrices, useSwapQuote, useDebouncedValue,
             │                 #   useTxRunner (THE tx lifecycle), useChainStatus, usePairState, usePositions,
             │                 #   usePools (snapshot + log-scan activity with progress), useFarms (per-block user reads),
-            │                 #   useFaucet
+            │                 #   useFaucet, usePortfolio (one query per deployed chain)
             ├── stores/       # zustand: toastStore, swapSettingsStore, tokenPrefsStore (recent + imported tokens),
             │                 #   activityStore (all persisted ones go through lib/safeStorage)
             ├── lib/          # chainMeta (pure), deployedChains (from generated), wagmi, queryClient,
@@ -145,6 +148,10 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
             │   ├── liquidity/ # PURE: math (mint/burn/quote mirrors, MINIMUM_LIQUIDITY), calls (add ×2, remove ×4),
             │   │             #   buttonState, urlTokens, findPair. CHAIN: actions (pair state, add, remove,
             │   │             #   signLpPermit, readPositions incl. farm userInfo)
+            │   ├── portfolio/ # PURE: valuation (buildPortfolio, allocationSlices, aggregateChains).
+            │   │             #   CHAIN: read (readChainPortfolio + withTimeout)
+            │   ├── analytics/ # PURE: analytics (protocolStats, volume/tvl series, describeSeries,
+            │   │             #   decodeSwapRow/recentSwapRows, poolTvlUsd, topBy)
             │   ├── faucet/   # PURE: faucet (formatCountdown, getClaimButtonState, claimAllInSequence, cap).
             │   │             #   CHAIN: actions (readFaucetState multicall + block time, sendFaucetClaim)
             │   ├── farms/    # PURE: math (share, multiplier, user rate, pending ticker, runway, farmAmount),
@@ -232,7 +239,10 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
       from `nextFaucetClaim`, re-enables at zero), claim all in sequence with progress (stops on a wallet
       rejection, reports what succeeded), supply-cap disable, native-gas panel linking the chain's official
       faucet (from `chains.ts`), all wallet/chain/cooldown states, link to /swap after a claim
-- [ ] **10 — Portfolio + analytics**: balances, LP positions, charts (lightweight-charts)
+- [x] **10 — Portfolio + analytics**: multi-chain portfolio (every deployed chain read from its own RPC,
+      per-chain breakdown, unavailable ≠ $0), tokens + native, LP split wallet/staked with pending AETH,
+      allocation bar, activity with on-chain status + clear; analytics stats with their real windows,
+      TVL/volume charts (lightweight-charts) that say how few points they have, top pools, live swap feed
 - [ ] **11 — Animation pass** (framer-motion)
 - [ ] **12 — README + polish**
 
@@ -461,11 +471,33 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
     testnets if it's an unknown chain; local says the dev accounts are pre-funded).
   - An integration test that moves chain time must wrap it in `evm_snapshot`/`evm_revert`: the other
     files build router deadlines from the wall clock.
+- **Phase 10 (portfolio + analytics) rules**:
+  - **One price source**: `derivePrices` (= `poolImpliedUsdPrices`, USDC = $1) everywhere; native is
+    priced as its wrapped token. The UI calls them pool-derived, not oracle prices. Unpriced items are
+    shown, excluded from totals, and counted.
+  - Portfolio = `readChainPortfolio` per deployed chain: pools snapshot + `readFarmUser` + balances +
+    native, through that chain's own transport (no network switch), wrapped in a 15 s `withTimeout`.
+    `usePortfolio` is one `useQueries` entry per chain, so a slow chain shows "loading…", a dead one
+    "unavailable" (`aggregateChains`), and the total says "(partial)"; neither becomes $0.
+  - **The swap scan (`lib/pools/scan.ts`) is shared** by pools and analytics. Since phase 10 swaps carry
+    `tx`, `logIndex` and `trader` (tx.from via one `getTransaction` per new tx, best effort). The cache is
+    **v2**; a v1 cache is ignored and rescanned. `scanWithClient` takes any client (unit-tested with a fake
+    RPC that refuses large ranges).
+  - Stats carry the window they cover (`coverageLabel`). Trades = distinct txs (multi-hop once); traders
+    = distinct tx senders ("unknown", not 0, if none could be read; "+" if some couldn't).
+  - Charts: volume buckets include scanned-but-empty buckets as real zeros; TVL replays Sync reserves at
+    **today's** prices (liquidity, not price) with one point per bucket that had a Sync, nothing
+    interpolated. Every chart has a `describeSeries` caption ("4 points over 37 min (1 min buckets)");
+    sparse series get point markers and a "nothing extrapolated" note. Nothing is annualised.
+  - The analytics page re-scans on new blocks, throttled to every 10 s (incremental from the cache).
+  - Activity: all deployed chains' local history; each row's receipt is re-read (block + status, or "not
+    found"); pending entries are settled in the store. "Clear history" only clears localStorage.
 - **Run Prettier from the repo root** (`pnpm format` or `pnpm exec prettier --write apps/web/src` from root).
   From inside `apps/web` it doesn't see the root `.prettierignore` and reformats `src/generated/`.
 - **Integration test accounts** (one hardhat dev account per file, so files can't interfere):
   #1 `swap.integration`, #2 `SwapPage.integration`, #3 + #4 (signature-rejecting) `liquidity.integration`,
-  #5 `LiquidityPages.integration`, #6 + #7 `farms.integration`, #8 `faucet.integration`. Use #9+ for new files. `farms.integration`
+  #5 `LiquidityPages.integration`, #6 + #7 `farms.integration`, #8 `faucet.integration`, #9 `portfolio.integration`. Use #10+ for new files
+  (hardhat has 20 dev accounts: #10–#19 are left). `farms.integration`
   also uses #0 (deployer = owner of MasterFarm and AETH) to underfund the farm, and restores the rate and
   refunds the balance in a `finally`, so later files see the deployed state.
 - **`pnpm dev:local`** (`scripts/dev-local.mjs`, plain Node so it needs no TS loader and no shell): port

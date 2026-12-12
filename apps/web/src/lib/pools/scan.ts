@@ -2,9 +2,10 @@
  * Scans Swap + Sync logs of the deployment's pairs from `logScanFromBlock` (an RPC/L2 block
  * number) to the head, in adaptive chunks (public RPCs cap eth_getLogs ranges: a failed chunk
  * is halved and retried, successes grow it back). Results are cached per chain + factory in
- * localStorage, so later visits only scan new blocks.
+ * localStorage, so later visits only scan new blocks. Swaps also carry their tx hash, log index and
+ * trader (tx.from, one getTransaction per new tx, batched), for analytics (phase 10).
  */
-import { getAbiItem, type Address } from "viem";
+import { getAbiItem, type Address, type PublicClient } from "viem";
 import type { Config } from "wagmi";
 import { getPublicClient } from "wagmi/actions";
 import { aetherPairAbi } from "@/generated/abis";
@@ -34,26 +35,27 @@ export interface ScanProgress {
   readonly scannedTo: number;
 }
 
-interface CacheV1 {
-  v: 1;
+/** v2 (phase 10) added tx, logIndex and trader to swaps; a v1 cache is rescanned. */
+interface CacheV2 {
+  v: 2;
   floor: number;
   historyStart: number;
   scannedTo: number;
-  // bigint amounts as strings
-  swaps: [string, number, number, string, string, string, string][];
+  // bigint amounts as strings; trader "" = unknown
+  swaps: [string, number, number, string, string, string, string, string, number, string][];
   syncs: [string, number, number, string, string][];
 }
 
-function cacheKey(chainId: number, factory: Address) {
+export function poolLogsCacheKey(chainId: number, factory: Address) {
   return `aether.poolLogs.${chainId}.${factory.toLowerCase()}`;
 }
 
-function loadCache(chainId: number, factory: Address, floor: number): CacheV1 | undefined {
-  return readJson(cacheKey(chainId, factory), (raw) => {
-    const c = raw as Partial<CacheV1>;
-    if (c.v !== 1 || c.floor !== floor || !Array.isArray(c.swaps) || !Array.isArray(c.syncs))
+function loadCache(chainId: number, factory: Address, floor: number): CacheV2 | undefined {
+  return readJson(poolLogsCacheKey(chainId, factory), (raw) => {
+    const c = raw as Partial<CacheV2>;
+    if (c.v !== 2 || c.floor !== floor || !Array.isArray(c.swaps) || !Array.isArray(c.syncs))
       return undefined;
-    return c as CacheV1;
+    return c as CacheV2;
   });
 }
 
@@ -71,6 +73,19 @@ export async function scanPoolLogs(
 ): Promise<ScanResult> {
   const client = getPublicClient(config, { chainId: p.chainId });
   if (!client) throw new Error(`No client for chain ${p.chainId}`);
+  return scanWithClient(client, p);
+}
+
+/** The RPC surface the scan needs (a viem PublicClient; a fake one in unit tests). */
+export type ScanClient = Pick<
+  PublicClient,
+  "getBlockNumber" | "getBlock" | "getLogs" | "getTransaction"
+>;
+
+export async function scanWithClient(
+  client: ScanClient,
+  p: Omit<Parameters<typeof scanPoolLogs>[1], never>,
+): Promise<ScanResult> {
   const head = Number(await client.getBlockNumber());
   const cache = p.useCache === false ? undefined : loadCache(p.chainId, p.factory, p.fromBlock);
 
@@ -80,7 +95,7 @@ export async function scanPoolLogs(
     historyStart = Number(floorBlock.timestamp);
   }
   const swaps: SwapEvent[] = (cache?.swaps ?? []).map(
-    ([pair, block, time, a0i, a1i, a0o, a1o]) => ({
+    ([pair, block, time, a0i, a1i, a0o, a1o, tx, logIndex, trader]) => ({
       pair,
       block,
       time,
@@ -88,6 +103,9 @@ export async function scanPoolLogs(
       amount1In: BigInt(a1i),
       amount0Out: BigInt(a0o),
       amount1Out: BigInt(a1o),
+      tx,
+      logIndex,
+      trader: trader || undefined,
     }),
   );
   const syncs: SyncEvent[] = (cache?.syncs ?? []).map(([pair, block, time, r0, r1]) => ({
@@ -102,6 +120,7 @@ export async function scanPoolLogs(
   const to = BigInt(head);
   let chunk = INITIAL_CHUNK;
   const times = new Map<bigint, number>();
+  const senders = new Map<string, string>();
   p.onProgress?.({ fromBlock: p.fromBlock, toBlock: head, scannedTo: Number(from) - 1 });
 
   while (from <= to && p.pairs.length > 0) {
@@ -124,6 +143,16 @@ export async function scanPoolLogs(
     const missing = [...new Set(logs.map((l) => l.blockNumber))].filter((b) => !times.has(b));
     const blocks = await Promise.all(missing.map((b) => client.getBlock({ blockNumber: b })));
     blocks.forEach((b, i) => times.set(missing[i] as bigint, Number(b.timestamp)));
+    // Traders: tx.from of each new swap tx. Best effort: an RPC that refuses leaves it unknown.
+    const swapTxs = [
+      ...new Set(logs.filter((l) => l.eventName === "Swap").map((l) => l.transactionHash)),
+    ].filter((h) => !senders.has(h));
+    const txs = await Promise.all(
+      swapTxs.map((hash) => client.getTransaction({ hash }).catch(() => undefined)),
+    );
+    txs.forEach((t, i) => {
+      if (t) senders.set(swapTxs[i] as string, t.from.toLowerCase());
+    });
     for (const log of logs) {
       const base = {
         pair: log.address.toLowerCase(),
@@ -137,6 +166,9 @@ export async function scanPoolLogs(
           amount1In: log.args.amount1In ?? 0n,
           amount0Out: log.args.amount0Out ?? 0n,
           amount1Out: log.args.amount1Out ?? 0n,
+          tx: log.transactionHash,
+          logIndex: log.logIndex,
+          trader: senders.get(log.transactionHash),
         });
       } else if (log.eventName === "Sync") {
         syncs.push({
@@ -164,8 +196,8 @@ export async function scanPoolLogs(
   }
 
   if (p.useCache !== false) {
-    const c: CacheV1 = {
-      v: 1,
+    const c: CacheV2 = {
+      v: 2,
       floor: p.fromBlock,
       historyStart,
       scannedTo: head,
@@ -177,6 +209,9 @@ export async function scanPoolLogs(
         e.amount1In.toString(),
         e.amount0Out.toString(),
         e.amount1Out.toString(),
+        e.tx ?? "",
+        e.logIndex ?? 0,
+        e.trader ?? "",
       ]),
       syncs: syncs.map((e) => [
         e.pair,
@@ -186,7 +221,7 @@ export async function scanPoolLogs(
         e.reserve1.toString(),
       ]),
     };
-    writeJson(cacheKey(p.chainId, p.factory), c);
+    writeJson(poolLogsCacheKey(p.chainId, p.factory), c);
   }
   return { swaps, syncs, historyStart, toBlock: head };
 }

@@ -77,3 +77,7 @@ export function saveActivity(
 ): void {
   writeJson(activityKey(chainId, account), list);
 }
+
+export function clearActivity(chainId: number, account: string): void {
+  writeJson(activityKey(chainId, account), []);
+}

@@ -1,5 +1,10 @@
-import { ComingSoon } from "@/components/layout/ComingSoon";
+import { PortfolioView } from "@/features/portfolio/PortfolioView";
 
 export default function PortfolioPage() {
-  return <ComingSoon path="/portfolio" />;
+  return (
+    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+      <h1 className="font-display text-3xl font-semibold tracking-wide">Portfolio</h1>
+      <PortfolioView />
+    </div>
+  );
 }
