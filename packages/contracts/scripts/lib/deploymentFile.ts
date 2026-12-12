@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import type { z } from "zod";
 import {
   deploymentSchema,
   deploymentStateSchema,
@@ -19,6 +20,58 @@ export function readState(dir: string, chainId: number): DeploymentState | undef
   const file = deploymentPath(dir, chainId);
   if (!fs.existsSync(file)) return undefined;
   return deploymentStateSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")));
+}
+
+/** "path.to.field: message" per zod issue, so a bad file names the field that's wrong. */
+export function describeIssues(error: z.ZodError): string {
+  return error.issues
+    .map((i) => `    ${i.path.length > 0 ? i.path.join(".") : "(root)"}: ${i.message}`)
+    .join("\n");
+}
+
+export interface LoadStateOptions {
+  /**
+   * Local chain: an unreadable file is moved aside and the deploy starts fresh. Anything else
+   * (a public chain) refuses, because redeploying over real contracts would orphan them.
+   */
+  isLocal: boolean;
+  warn?: (line: string) => void;
+}
+
+/**
+ * The deploy's loader. Like readState, but an invalid file (bad JSON or failing the schema):
+ *   - on the local chain: warns (file + bad fields), renames it to `<id>.invalid-<ts>.json`,
+ *     and returns undefined, so the deploy starts fresh. A stale local file never blocks a deploy.
+ *   - on a public chain: throws, telling the user to inspect the file. Nothing is touched.
+ */
+export function loadStateForDeploy(
+  dir: string,
+  chainId: number,
+  opts: LoadStateOptions,
+): DeploymentState | undefined {
+  const file = deploymentPath(dir, chainId);
+  if (!fs.existsSync(file)) return undefined;
+  let problem: string;
+  try {
+    const parsed = deploymentStateSchema.safeParse(JSON.parse(fs.readFileSync(file, "utf8")));
+    if (parsed.success) return parsed.data;
+    problem = describeIssues(parsed.error);
+  } catch (err) {
+    problem = `    (not valid JSON) ${err instanceof Error ? err.message : String(err)}`;
+  }
+  if (!opts.isLocal) {
+    throw new Error(
+      `${file} failed validation:\n${problem}\n` +
+        `  This is a public chain, so the deploy will not start over on its own: the file may ` +
+        `describe real contracts. Inspect it, fix it, or move it away deliberately.`,
+    );
+  }
+  const aside = file.replace(/\.json$/, `.invalid-${Date.now()}.json`);
+  fs.renameSync(file, aside);
+  const warn = opts.warn ?? ((l: string) => console.warn(l));
+  warn(`⚠ ${file} failed validation:\n${problem}`);
+  warn(`  Local chain: moved it to ${path.basename(aside)} and starting a fresh deploy.`);
+  return undefined;
 }
 
 /** Reads a finished deployment; throws with the file name if it's missing, partial or malformed. */

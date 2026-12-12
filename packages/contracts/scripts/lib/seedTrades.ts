@@ -2,7 +2,7 @@ import type { HardhatRuntimeEnvironment } from "hardhat/types";
 import { formatEther, MaxUint256 } from "ethers";
 import type { DeployedToken, SeedTradeRun } from "../../config/deployment";
 import { prng } from "./prng";
-import { deploymentPath, readDeployment, writeJson } from "./deploymentFile";
+import { deploymentPath, readDeployment, readState, writeJson } from "./deploymentFile";
 
 export interface SeedTradesOptions {
   deploymentsDir: string;
@@ -29,6 +29,10 @@ export async function seedTrades(
   const log = opts.log ?? ((l: string) => console.log(l));
   const chainId = Number((await ethers.provider.getNetwork()).chainId);
   const d = readDeployment(opts.deploymentsDir, chainId);
+  // Write back the full *state* (startedAt, steps, …), not `d`: deploymentSchema strips the
+  // deploy's bookkeeping fields, and a file saved from it no longer passes the deploy's loader.
+  const state = readState(opts.deploymentsDir, chainId);
+  if (!state) throw new Error(`No deployment state for chain ${chainId}.`);
   const file = deploymentPath(opts.deploymentsDir, chainId);
   const [signer] = await ethers.getSigners();
   if (!signer) throw new Error("No signer configured (PRIVATE_KEY).");
@@ -49,9 +53,10 @@ export async function seedTrades(
     perPair: {},
   };
   d.seedTrades.push(run);
+  state.seedTrades.push(run);
   const save = () => {
     run.finishedAt = new Date().toISOString();
-    writeJson(file, d);
+    writeJson(file, state);
   };
 
   log(`Seeding ${opts.count} trades on ${d.name}, ${opts.delayMs} ms apart, from ${me}`);

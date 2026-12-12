@@ -22,6 +22,7 @@ import {
   farmBudget,
   IMPACT_PROBE_USD,
   IMPACT_WARN_PCT,
+  LOCAL_CHAIN_ID,
   priceMovePct,
   getChainDeployConfig,
   pairLabel,
@@ -33,7 +34,7 @@ import {
   type PairConfig,
 } from "../../config/deploy";
 import { TEST_TOKENS } from "../../config/tokens";
-import { deploymentPath, gitCommit, readState, writeJson } from "./deploymentFile";
+import { deploymentPath, gitCommit, loadStateForDeploy, writeJson } from "./deploymentFile";
 
 export interface DeployOptions {
   /** Directory holding <chainId>.json. */
@@ -115,7 +116,10 @@ export async function deployAether(
   const deployer = (await signer.getAddress()) as `0x${string}`;
 
   // ─────────────── state (loaded or fresh), saved after every step ───────────────
-  const existing = readState(opts.deploymentsDir, chainId);
+  const existing = loadStateForDeploy(opts.deploymentsDir, chainId, {
+    isLocal: chainId === LOCAL_CHAIN_ID,
+    warn: log,
+  });
   if (existing && existing.deployer.toLowerCase() !== deployer.toLowerCase()) {
     throw new Error(
       `${file} was started by ${existing.deployer}, but the current deployer is ${deployer}. ` +

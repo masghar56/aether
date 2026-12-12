@@ -21,4 +21,5 @@ gasReporterOutput.json
 
 # local-only deployment artefacts (hardhat node state is ephemeral)
 packages/contracts/deployments/31337.json
+packages/contracts/deployments/*.invalid-*.json
 apps/web/src/generated/chain31337.ts

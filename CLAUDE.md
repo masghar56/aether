@@ -281,6 +281,12 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
     chain's faucet (from `chains.ts`). Arguments can't pass through `hardhat run`, so the scripts run under
     `ts-node` with `HARDHAT_NETWORK` set by the package.json script.
   - A resume with a different deployer key is refused.
+  - **Invalid state file** (bad JSON or fails `deploymentStateSchema`): `loadStateForDeploy` names the file
+    and each bad field. Local chain → renamed to `31337.invalid-<ts>.json` (gitignored) and a fresh deploy
+    starts. Public chain → refuses and says to inspect it (it may describe real contracts).
+  - **Anything that rewrites the file must write the full state, not a `deploymentSchema` parse of it.**
+    zod strips unknown keys, so a `Deployment` object has lost `startedAt`/`steps`. That was the
+    "startedAt: expected string" bug: `seed-trades` saved the stripped object and broke the next deploy.
   - To test an interruption on Windows, kill the **node** process (`node -r ts-node/register/transpile-only
 scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the deploy keeps running.
   - The end-of-deploy invariants (`assertDeploymentInvariants`) are also run by `test/deploy.test.ts`.

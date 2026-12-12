@@ -8,6 +8,7 @@ import { setBalance } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { assertDeploymentInvariants, deployAether } from "../scripts/lib/deployAether";
 import {
   deploymentPath,
+  loadStateForDeploy,
   readDeployment,
   readState,
   writeJson,
@@ -214,6 +215,16 @@ describe("Deploy pipeline", function () {
       expect(run.toBlock).to.be.greaterThan(run.fromBlock);
     });
 
+    it("regression: seed-trades keeps the deploy's bookkeeping, so a re-deploy still loads", async () => {
+      const st = readState(dir, LOCAL_CHAIN_ID);
+      expect(st?.startedAt).to.be.a("string");
+      expect(Object.keys(st?.steps ?? {})).to.not.have.length(0);
+      const before = await blockNumber();
+      const res = await deployAether(hre, { deploymentsDir: dir, confirm: true, log: quiet });
+      expect(res.ran).to.deep.equal([]);
+      expect(await blockNumber()).to.equal(before);
+    });
+
     it("export-abis emits typed TS: abis, one file per chain, and a zod-validating index", async () => {
       const out = tmpDir("generated");
       const deployments = await exportAbis(hre, {
@@ -238,6 +249,65 @@ describe("Deploy pipeline", function () {
       // Without --local, the local chain is left out (and a stale chain file is removed).
       await exportAbis(hre, { deploymentsDir: dir, outDir: out, includeLocal: false, log: quiet });
       expect(fs.readdirSync(out).sort()).to.deep.equal(["abis.ts", "index.ts"]);
+    });
+  });
+
+  describe("invalid deployment file", () => {
+    const writeBad = (dir: string, body: string) =>
+      fs.writeFileSync(deploymentPath(dir, LOCAL_CHAIN_ID), body);
+
+    it("local chain: warns naming the file and the bad field, moves it aside, deploys fresh", async () => {
+      const dir = tmpDir("malformed");
+      const [deployer] = await getSigners(1);
+      // A pre-fix file: startedAt missing (what seed-trades used to leave behind).
+      writeBad(
+        dir,
+        JSON.stringify({
+          status: "partial",
+          chainId: LOCAL_CHAIN_ID,
+          name: "Hardhat (local)",
+          deployer: deployer.address,
+        }),
+      );
+      const lines: string[] = [];
+      const res = await deployAether(hre, {
+        deploymentsDir: dir,
+        confirm: true,
+        log: (l) => lines.push(l),
+      });
+      const out = lines.join("\n");
+      expect(out).to.contain(deploymentPath(dir, LOCAL_CHAIN_ID));
+      expect(out).to.match(/startedAt: .*expected string/);
+      expect(out).to.match(/starting a fresh deploy/);
+      expect(out).to.match(/\(new\)/);
+      expect(res.deployment?.status).to.equal("complete");
+      const files = fs.readdirSync(dir);
+      expect(files.some((f) => /^31337\.invalid-\d+\.json$/.test(f))).to.equal(true);
+      expect(readState(dir, LOCAL_CHAIN_ID)?.startedAt).to.be.a("string");
+    });
+
+    it("local chain: broken JSON takes the same warn-and-restart path", () => {
+      const dir = tmpDir("badjson");
+      writeBad(dir, "{ not json");
+      const lines: string[] = [];
+      const st = loadStateForDeploy(dir, LOCAL_CHAIN_ID, {
+        isLocal: true,
+        warn: (l) => lines.push(l),
+      });
+      expect(st).to.equal(undefined);
+      expect(lines.join("\n")).to.match(/not valid JSON/);
+      expect(fs.existsSync(deploymentPath(dir, LOCAL_CHAIN_ID))).to.equal(false);
+    });
+
+    it("public chain: refuses, names the field, and leaves the file untouched", () => {
+      const dir = tmpDir("public-bad");
+      const id = CHAINS.sepolia.id;
+      const body = JSON.stringify({ status: "complete", chainId: id, name: "Sepolia" });
+      fs.writeFileSync(deploymentPath(dir, id), body);
+      expect(() => loadStateForDeploy(dir, id, { isLocal: false, warn: quiet })).to.throw(
+        /failed validation:[\s\S]*deployer:[\s\S]*public chain[\s\S]*Inspect it/,
+      );
+      expect(fs.readFileSync(deploymentPath(dir, id), "utf8")).to.equal(body);
     });
   });
 
