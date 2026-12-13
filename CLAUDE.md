@@ -679,5 +679,11 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
     `config/*`. The CLI loads the root `.env` with `process.loadEnvFile`.
   - **"Last rebalanced"** in the UI = the latest scanned Swap whose `trader` (tx.from) is the
     keeper address, from the shared swap scan; "not in the scanned history" otherwise.
+  - **One-time reprice** (`pnpm keeper reprice`, `src/reprice.ts`): pure `planReprice` sizes ONE
+    trade per pool straight to the market price (no deadband, no caps; pools within 0.01% are
+    left alone). It trades from the deployer: mints the sold tokens first (all mints before any
+    swap), then simulates each swap with slippage + deadline, re-reading the pool just before. It
+    is meant for the gap between the seed prices and the feeds before the keeper goes live.
+    The integration test runs inside `evm_snapshot`/`evm_revert`.
   - Workflow: dry run unless `vars.KEEPER_LIVE == 'true'`; `vars.KEEPER_DISABLED` kill switch;
     one run at a time (`concurrency`). The cadence is the single `cron:` value.

@@ -225,6 +225,15 @@ pnpm keeper cycle --chain sepolia --loop --interval 900
 KEEPER_DISABLED=1 pnpm keeper cycle ...           # kill switch: exits before reading anything
 ```
 
+**One-time reprice, before going live.** The pools were seeded at fixed prices (BTC $95,000,
+ETH $3,000, LINK $18), which can be far from today's feeds. The keeper's small limits are meant
+for drift, not for closing a 50% gap. `pnpm keeper reprice --chain sepolia` moves every priced
+pool to its feed price in **one trade per pool**. It ignores the per-cycle caps but still
+simulates every send, with a slippage guard and a deadline. It trades from the **deployer**,
+which owner-mints the tokens it sells; wrapped-native input is paid in native. A dry run (the
+default) prints each pool's price before and after and the amounts it needs; `--yes` sends.
+Don't run it while anything else sends from the deployer.
+
 **Hosting.** `.github/workflows/keeper.yml` runs one cycle on a cron. It is a **dry run until the
 repository variable `KEEPER_LIVE` is `true`**. Secrets: `KEEPER_PRIVATE_KEY` and, optionally,
 `SEPOLIA_RPC_URL`. The repository variable `KEEPER_DISABLED=1` turns it off. The cadence is the

@@ -10,7 +10,8 @@
     "test:unit": "vitest run",
     "test:integration": "vitest run -c vitest.integration.config.ts",
     "cycle": "ts-node --transpile-only src/cli.ts",
-    "fund": "ts-node --transpile-only src/fund.ts"
+    "fund": "ts-node --transpile-only src/fund.ts",
+    "reprice": "ts-node --transpile-only src/reprice.ts"
   },
   "dependencies": {
     "@aether/contracts": "workspace:*",
