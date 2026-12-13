@@ -202,5 +202,24 @@
     "farmAdd:LINK/WETH": "0x312fa49b05ecfa3b935c22ebd77c4cc3bc0479c514465c914799eec649faa36b",
     "farmAdd:AETH/USDC": "0x10b3adfe6ef36ad9f46a994a917e52fa84668ce70903fa8a3ccabc42f5f03b72"
   },
-  "seedTrades": []
+  "seedTrades": [
+    {
+      "startedAt": "2026-12-13T16:38:22.411Z",
+      "finishedAt": "2026-12-13T19:09:49.175Z",
+      "requested": 120,
+      "executed": 120,
+      "skipped": 0,
+      "fromBlock": 12330236,
+      "toBlock": 12330954,
+      "perPair": {
+        "WBTC/USDC": 18,
+        "WETH/AETH": 21,
+        "USDC/DAI": 20,
+        "LINK/WETH": 16,
+        "WETH/USDC": 17,
+        "AETH/USDC": 16,
+        "USDC/USDT": 12
+      }
+    }
+  ]
 }
