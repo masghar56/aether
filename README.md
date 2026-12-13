@@ -204,10 +204,10 @@ deploy:
 Testnet pools drift from real prices: nobody arbitrages them. `packages/keeper` is a small bot
 that trades each pool back toward its market price, one cycle per run.
 
-- **Market prices.** Chainlink feeds on Sepolia: BTC/USD (WBTC) and ETH/USD (WETH). A feed whose
+- **Market prices.** Chainlink feeds on Sepolia: BTC/USD (WBTC), ETH/USD (WETH) and LINK/USD. A feed whose
   `updatedAt` is more than 2 hours old is rejected, and that pool is skipped. USDT and DAI target
   exactly $1. **AETH has no real market: its target ($2.50) is a synthetic number in
-  `packages/contracts/config/market.ts`.** LINK has no feed configured yet.
+  `packages/contracts/config/market.ts`.**
 - **Exact sizing.** The input that moves a constant-product pool to a target price, with the
   0.30% fee, is solved in closed form (no guess-and-iterate) and tested across reserve shapes.
 - **Deadband.** A pool is traded only when it is more than 0.5% off the market, and then only to

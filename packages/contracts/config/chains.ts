@@ -61,12 +61,13 @@ export const CHAINS = {
     nativeCurrency: native("Sepolia Ether", "ETH"),
     accent: "#627EEA",
     faucets: ["https://cloud.google.com/application/web3/faucet/ethereum/sepolia"],
-    // Proxies quoted on docs.chain.link (data-feeds getting-started / api-reference pages,
-    // 2026-12), each checked on-chain: description() "BTC / USD" / "ETH / USD", 8 decimals,
-    // updated within the hour. LINK/USD: not added until confirmed from Chainlink's docs.
+    // Chainlink proxies, each verified on-chain on 2026-12-13 (block 12330726) before being
+    // added: description() is exactly "BTC / USD" / "ETH / USD" / "LINK / USD", decimals() 8,
+    // latestRoundData() a sane price updated ~15 min earlier ($47,900 / $1,475 / $7.23).
     priceFeeds: {
       BTC: "0x1b44F3514812d835EB1BDB0acB33d3fA3351Ee43",
       ETH: "0x694AA1769357215DE4FAC081bf1f309aDC325306",
+      LINK: "0xc59E3633BAAC79493d908e63626716e204A45EdF",
     },
   },
   baseSepolia: {

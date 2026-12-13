@@ -661,8 +661,8 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
   - **Purely additive**: no contract, deploy pipeline or existing page behaviour changed. Feed
     addresses live in `chains.ts` (`priceFeeds`), sources/thresholds in `config/market.ts`, keeper
     limits in `packages/keeper/src/config.ts`. Feed addresses come from docs.chain.link and are checked
-    on-chain (`description()`, decimals). **LINK/USD isn't configured** (unconfirmed address): no
-    market price for LINK, and LINK/WETH is skipped.
+    on-chain before being added: `description()` exactly "X / USD", 8 decimals, a sane recent
+    answer (BTC, ETH, LINK on Sepolia, verified 2026-12-13). Never add a copied address unchecked.
   - **Staleness by the chain clock**: `checkFeedRound(round, latestBlock.timestamp, 7200)` is shared
     by the keeper and the web app. Stale, non-positive or incomplete → no price → nothing shown / traded.
   - **Sizing**: `inputToReachPrice` is the exact solution of the 0.30%-fee constant-product equation
