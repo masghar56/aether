@@ -67,6 +67,7 @@ export function useSwapQuote(p: {
       mode: p.mode,
       amount: p.amount,
       intermediates: mids,
+      initCodeHash: dep.deployment.initCodeHash,
     };
   }, [dep, p.tokenIn, p.tokenOut, p.mode, p.amount, settled]);
 

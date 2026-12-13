@@ -596,8 +596,15 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
     no tx, idempotent; `chainMeta` LOCAL_META has `multicall3`), so all paths are one `eth_call` with
     allowFailure; and the local transport has `retryCount: 0`. Public chains keep fallback + retries.
     **Sepolia** (production build, public browser RPC, `quote-timing.mjs --base <vite preview>`):
-    median 1,154 ms warm before the single-multicall change (3 sequential `eth_call`s ≈ 280 ms each;
-    the first quote of a session was 5.6 s, a 4.7 s cold first call on the public RPC).
+    **one `eth_call` per quote**: the candidate path quotes and `getReserves` + `token0` of every
+    candidate pool (≤ 7) go in the same Multicall3 call. Pool addresses are CREATE2 from the
+    deployment's `initCodeHash` (read from the factory by the deploy and re-checked by its
+    invariants: deployment data, not a constant in code) and each is checked by its token0; if the
+    winning route's pools don't all check out (or there's no hash), it falls back to
+    `factory.getPair` + reads (3 round trips). A/B on Sepolia, alternating builds: median
+    1,166 / 1,208 ms → 584 / 572 ms (warm; incl. the 250 ms debounce). The first quote of a session
+    can still take ~5 s: a cold first call on the public RPC, not the app. Integration tests assert
+    1 HTTP request vs 3, and identical quotes with, without and with a wrong hash.
   - **First load**: `main.tsx` → `App` paints `ShellFrame` (static header + `PageSkeleton`) from React
     alone; `Shell` (wagmi, viem, query, router) and the current page are lazy chunks requested before
     render. Each route is `React.lazy` (`pages/lazyPages.ts`) behind `<Suspense fallback={<PageSkeleton/>}>`,

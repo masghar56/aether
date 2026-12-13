@@ -8,7 +8,7 @@
  * eth_sendTransaction to the node, which signs with its unlocked dev account, so there's no
  * signing popup to click through. The React hooks/components are covered by unit tests, not here.
  */
-import { beforeAll, describe, expect, inject, it } from "vitest";
+import { beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { defineChain, parseEther, parseUnits, type Address } from "viem";
 import { createConfig, http, type Config } from "wagmi";
 import {
@@ -21,10 +21,11 @@ import {
 import { mock } from "wagmi/connectors";
 import { deploymentSchema, type Deployment } from "@aether/contracts/config/deployment";
 import { testTokenAbi } from "@/generated/abis";
+import { MULTICALL3_ADDRESS } from "@aether/contracts/config/chains";
 import "@/test/integration/providedContext";
 import { describeSwapError } from "./errors";
 import { readAllowance, sendApprove, sendSwap, simulateSwap, waitForTx } from "./execute";
-import { fetchSwapQuote, type QuoteRequest } from "./quote";
+import { fetchSwapQuote, pairAddressFor, type QuoteRequest } from "./quote";
 import { buildSwapCall, deadlineFromNow } from "./swapCall";
 import type { TradeMode } from "./routing";
 
@@ -66,6 +67,7 @@ function request(
     mode,
     amount,
     intermediates: [d.contracts.weth, addr("USDC"), addr("AETH")],
+    initCodeHash: d.initCodeHash,
   };
 }
 
@@ -128,6 +130,54 @@ describe("quoting on-chain", () => {
     // 1 LINK ($18) through two ~$60/side pools: a large but finite impact.
     expect(q.priceImpactPct).toBeGreaterThan(5);
     expect(q.priceImpactPct).toBeLessThan(60);
+  });
+
+  it("CREATE2 pool addresses match the factory's, and the batched reserves equal the fallback's", async () => {
+    for (const p of d.pairs) {
+      const { pair } = pairAddressFor(d.contracts.factory, p.token0, p.token1, d.initCodeHash);
+      expect(pair.toLowerCase()).toBe(p.address.toLowerCase());
+    }
+    // Two hops (LINK → WETH → USDC), so both pools come from the batch. The same quote without
+    // the hash takes the factory path, and with a wrong hash every computed pool fails its check
+    // and falls back: all three must agree exactly.
+    const req = request(addr("LINK"), addr("USDC"), "exactIn", units("LINK", "1"));
+    const batched = await quoteOk(req);
+    const viaFactory = await quoteOk({ ...req, initCodeHash: undefined });
+    const wrongHash = await quoteOk({ ...req, initCodeHash: `0x${"11".repeat(32)}` });
+    expect(batched.hops).toHaveLength(2);
+    expect(batched).toEqual(viaFactory);
+    expect(wrongHash).toEqual(viaFactory);
+  });
+
+  it("a quote is one HTTP round trip with the hash, three without (app-like transport)", async () => {
+    // Like lib/wagmi.ts on this chain: Multicall3 (the local deploy places it, as on public
+    // chains) and no retries. The file's own config has neither, so viem would send every pool
+    // read separately and retry hardhat's revert code for pools that don't exist.
+    const chain = defineChain({
+      id: CHAIN_ID,
+      name: "Hardhat",
+      nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+      rpcUrls: { default: { http: [inject("rpcUrl")] } },
+      contracts: { multicall3: { address: MULTICALL3_ADDRESS } },
+    });
+    const appLike = createConfig({
+      chains: [chain],
+      transports: { [CHAIN_ID]: http(inject("rpcUrl"), { batch: { wait: 16 }, retryCount: 0 }) },
+      storage: null,
+    });
+    const req = request(addr("LINK"), addr("USDC"), "exactIn", units("LINK", "2"));
+    const spy = vi.spyOn(globalThis, "fetch");
+    try {
+      const fast = await fetchSwapQuote(appLike, req);
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockClear();
+      const slow = await fetchSwapQuote(appLike, { ...req, initCodeHash: undefined });
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect(fast.status).toBe("ok");
+      expect(fast).toEqual(slow);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("exact-out returns the input needed for an exact output", async () => {
