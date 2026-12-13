@@ -372,6 +372,80 @@ describe("Deploy pipeline", function () {
       expect(st?.steps["deploy:weth"]).to.equal(tx.hash);
       expect(st?.pending).to.equal(undefined);
     });
+
+    it("a seed whose hash was never saved is not re-sent when 'latest' reads are stale", async () => {
+      const dir = tmpDir("stale-seed");
+      const [deployer] = await getSigners(1);
+      // Run through the first seed (WETH/USDC, which carries native value), then stop.
+      const firstSeed = `seed:${pairLabel(at(PAIRS, 0), getChainDeployConfig(LOCAL_CHAIN_ID))}`;
+      const first = await deployAether(hre, {
+        deploymentsDir: dir,
+        confirm: true,
+        log: quiet,
+        crashAfterSteps: 19,
+      }).catch((e: unknown) => e);
+      expect(String(first)).to.match(/simulated crash before seed:/);
+      const st = defined(readState(dir, LOCAL_CHAIN_ID));
+      const addTx = await ethers.provider.getTransaction(defined(st.steps[`${firstSeed}:add`]));
+      if (!addTx?.blockNumber) throw new Error("the first seed's add tx was not mined");
+      const seedBlock = addTx.blockNumber;
+      const label = firstSeed.slice("seed:".length);
+      const pairAddr = defined(st.pairs.find((p) => p.label === label)?.address);
+
+      // As if the run died between the broadcast and saving the hash: only the reserved nonce.
+      st.steps = Object.fromEntries(
+        Object.entries(st.steps).filter(([k]) => k !== `${firstSeed}:add`),
+      );
+      for (const p of st.pairs) if (p.label === label) delete p.seededReserves;
+      st.pending = { step: `${firstSeed}:add`, nonce: addTx.nonce };
+      writeJson(deploymentPath(dir, LOCAL_CHAIN_ID), st);
+      const pair = await ethers.getContractAt("AetherPair", pairAddr);
+      const supplyBefore = await pair.totalSupply();
+      const nonceBefore = await ethers.provider.getTransactionCount(deployer.address);
+
+      // A load-balanced RPC: every "latest" read reaches a backend still at the block before the
+      // seed (the pair looks empty there), and eth_blockNumber alternates between that backend and
+      // a current one. Before the fix, the seed's isDone read "latest", saw 0/0 and seeded again.
+      const net = hre.network.provider;
+      const realSend = net.send.bind(net);
+      const hex = (n: number) => `0x${n.toString(16)}`;
+      const lagging = hex(seedBlock - 1);
+      const TAGGED_READS = new Set([
+        "eth_call",
+        "eth_getCode",
+        "eth_getBalance",
+        "eth_getStorageAt",
+      ]);
+      let flip = false;
+      net.send = (async (method: string, params: unknown[] = []) => {
+        if (method === "eth_blockNumber") {
+          flip = !flip;
+          if (flip) return lagging;
+        }
+        if (TAGGED_READS.has(method) && params[params.length - 1] === "latest") {
+          return realSend(method, [...params.slice(0, -1), lagging]);
+        }
+        return realSend(method, params);
+      }) as typeof net.send;
+      try {
+        const res = await deployAether(hre, {
+          deploymentsDir: dir,
+          confirm: true,
+          log: quiet,
+          crashAfterSteps: 0,
+        }).catch((e: unknown) => e);
+        // The first seed is skipped as done; the run stops before the next one, having sent nothing.
+        expect(String(res)).to.match(/simulated crash before seed:/);
+        expect(String(res)).to.not.match(new RegExp(`before ${firstSeed}$`));
+      } finally {
+        net.send = realSend;
+      }
+      expect(await pair.totalSupply()).to.equal(supplyBefore);
+      expect(await ethers.provider.getTransactionCount(deployer.address)).to.equal(nonceBefore);
+      const after = defined(readState(dir, LOCAL_CHAIN_ID));
+      expect(after.pending).to.equal(undefined);
+      expect(after.pairs.find((p) => p.label === label)?.seededReserves).to.not.equal(undefined);
+    });
   });
 
   describe("preflight", () => {

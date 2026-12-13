@@ -110,7 +110,9 @@ export type SeedTradeRun = z.output<typeof seedTradeRunSchema>;
  * The same file while a deploy is in progress (or after it died). Everything after the identity
  * fields is optional, plus the bookkeeping a resumed run needs:
  *   - `steps`: stepId → tx hash of completed transaction steps
- *   - `pending`: a tx that was broadcast but whose receipt we never saw
+ *   - `pending`: a tx being sent whose receipt we never saw. `nonce` is saved BEFORE the
+ *     broadcast, `hash` right after it (hardhat's signer can't sign without sending), so a crash in
+ *     between leaves the nonce: a resume re-uses it or sees it used, and never sends a second copy.
  */
 export const deploymentStateSchema = z.object({
   status: z.enum(["partial", "complete"]),
@@ -148,7 +150,13 @@ export const deploymentStateSchema = z.object({
     [],
   ),
   steps: z._default(z.record(z.string(), hash32Schema), {}),
-  pending: z.optional(z.object({ step: z.string(), hash: hash32Schema })),
+  pending: z.optional(
+    z.object({
+      step: z.string(),
+      nonce: z.optional(z.int().check(z.minimum(0))),
+      hash: z.optional(hash32Schema),
+    }),
+  ),
   seedTrades: z._default(z.array(seedTradeRunSchema), []),
 });
 

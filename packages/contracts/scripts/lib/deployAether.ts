@@ -186,44 +186,172 @@ export async function deployAether(
   /** Deploy-step setters, keyed by step id, so a pending deploy tx can be recorded on resume. */
   const deploySetters = new Map<string, (address: `0x${string}`, block: number) => void>();
 
+  // ─────────────── exactly-once sends ───────────────
+  // Every tx gets an explicit nonce, saved in `pending` BEFORE the broadcast; its hash is saved
+  // right after. hardhat's signer can't sign without sending, so the nonce is the only thing that
+  // can be recorded first. Ethereum mines at most one tx per nonce, so a resume that re-uses a
+  // reserved nonce can never mine a second copy: a stray first copy makes the re-send fail instead.
+  /** "Already done?" reads for value-bearing steps are pinned at a block ≥ this (see readPinned). */
+  let floorBlock = 0;
+  let localNextNonce = 0;
+  /** Set by settlePending when a reserved nonce was never seen used: the next send takes it. */
+  let reuseNonce: number | undefined;
+  const raiseFloor = (b: number) => {
+    if (b > floorBlock) floorBlock = b;
+  };
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  async function nextNonce(): Promise<number> {
+    if (reuseNonce !== undefined) {
+      const n = reuseNonce;
+      reuseNonce = undefined;
+      return n;
+    }
+    // A lagging backend can report a low count: never go below what this process already used.
+    // (Too low can't double anything: the node rejects it with "nonce too low".)
+    return Math.max(await provider.getTransactionCount(deployer, "pending"), localNextNonce);
+  }
+
   /**
-   * Broadcasts a tx, records its hash as `pending` BEFORE waiting (so a crash mid-wait is
-   * recoverable), then records completion.
+   * Sends a tx with a pinned nonce: saves `pending {step, nonce}` before the broadcast and the hash
+   * right after it, waits for the receipt, then records completion. `send` must pass `ov` through.
    */
   async function sendTracked(
     stepId: string,
-    send: () => Promise<TransactionResponse>,
+    send: (ov: { nonce: number }) => Promise<TransactionResponse>,
   ): Promise<TransactionReceipt> {
-    const tx = await send();
-    st.pending = { step: stepId, hash: tx.hash as `0x${string}` };
+    const nonce = await nextNonce();
+    st.pending = { step: stepId, nonce };
+    save();
+    const tx = await send({ nonce });
+    localNextNonce = nonce + 1;
+    st.pending = { step: stepId, nonce, hash: tx.hash as `0x${string}` };
     save();
     const receipt = await tx.wait();
     if (!receipt || receipt.status !== 1) throw new Error(`${stepId}: tx ${tx.hash} reverted`);
     st.pending = undefined;
     st.steps[stepId] = tx.hash as `0x${string}`;
     save();
+    raiseFloor(receipt.blockNumber);
+    await waitForReadsAt(receipt.blockNumber);
     return receipt;
   }
 
-  // A tx from a previous run that was broadcast but never confirmed: settle it first.
+  /**
+   * Reads state at a pinned block ≥ floorBlock instead of "latest". A load-balanced RPC can send a
+   * "latest" read to a backend that is a few blocks behind and answer with old state; a read pinned
+   * to a block that backend doesn't have yet fails instead (and is retried), so a successful answer
+   * is never older than the newest tx we know about.
+   */
+  async function readPinned<T>(what: string, read: (block: number) => Promise<T>) {
+    return readUntil(
+      what,
+      async () => {
+        const head = Number(await provider.send("eth_blockNumber", []));
+        const block = Math.max(head, floorBlock);
+        return { block, value: await read(block) };
+      },
+      () => true,
+    );
+  }
+
+  // Public RPCs are load-balanced: a read right after a receipt can reach a backend that hasn't
+  // seen that block yet. The first Sepolia deploy stopped twice on this (getPair returned 0, then
+  // token1() returned 0x, right after createPair confirmed). Waiting until several back-to-back
+  // eth_blockNumber reads report the receipt's block makes that rarer (and keeps the next nonce
+  // fresh), but separate requests can still reach a lagging backend. So the post-tx values we
+  // record never depend on one read: they come from the receipt (pair address, token order), or
+  // go through readUntil (reserves, pid). No sleep when the node is current (local never waits).
+  async function waitForReadsAt(block: number) {
+    const STREAK = 3;
+    const deadline = Date.now() + 120_000;
+    let streak = 0;
+    while (streak < STREAK) {
+      const n = Number(await provider.send("eth_blockNumber", []));
+      if (n >= block) {
+        streak++;
+        continue;
+      }
+      streak = 0;
+      if (Date.now() > deadline) {
+        throw new Error(`RPC still behind block ${block} after 120 s; re-run to resume`);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+
+  // Re-read until the value is plausible (see waitForReadsAt). Throws after 120 s; the step stays
+  // undone or its record incomplete, and a re-run resumes from on-chain state.
+  async function readUntil<T>(what: string, read: () => Promise<T>, ok: (v: T) => boolean) {
+    const deadline = Date.now() + 120_000;
+    for (;;) {
+      try {
+        const v = await read();
+        if (ok(v)) return v;
+      } catch {
+        // a lagging backend can answer 0x for a contract it doesn't know yet: retry
+      }
+      if (Date.now() > deadline) throw new Error(`${what}: RPC returned stale data for 120 s`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+
+  // A tx from a previous run whose receipt was never seen: settle it before deciding anything.
   async function settlePending() {
     const p = st.pending;
     if (!p) return;
-    log(`  pending   ${p.step}: waiting for ${p.hash} from the previous run…`);
-    const tx = await provider.getTransaction(p.hash);
-    const receipt = tx ? await tx.wait() : null;
-    if (receipt && receipt.status === 1) {
-      st.steps[p.step] = p.hash;
-      const setter = deploySetters.get(p.step);
-      if (setter && receipt.contractAddress) {
-        setter(receipt.contractAddress as `0x${string}`, receipt.blockNumber);
+    if (p.hash) {
+      log(`  pending   ${p.step}: waiting for ${p.hash} from the previous run…`);
+      const tx = await provider.getTransaction(p.hash);
+      const receipt = tx ? await tx.wait() : null;
+      if (receipt) raiseFloor(receipt.blockNumber);
+      if (receipt && receipt.status === 1) {
+        st.steps[p.step] = p.hash;
+        const setter = deploySetters.get(p.step);
+        if (setter && receipt.contractAddress) {
+          setter(receipt.contractAddress as `0x${string}`, receipt.blockNumber);
+        }
+        log(`            confirmed in block ${receipt.blockNumber}`);
+        st.pending = undefined;
+        save();
+        return;
       }
-      log(`            confirmed in block ${receipt.blockNumber}`);
-    } else {
-      log(`            ${tx ? "reverted" : "dropped"}; the step will be re-checked and retried`);
+      if (tx || p.nonce === undefined) {
+        // Reverted (its nonce is spent, nothing changed), or an old file without a nonce.
+        log(
+          `            ${tx ? "reverted" : "not found"}; the step will be re-checked and retried`,
+        );
+        st.pending = undefined;
+        save();
+        return;
+      }
+      // Not found, but this RPC may just be lagging: decide by the nonce below.
     }
-    st.pending = undefined;
-    save();
+    if (p.nonce === undefined) return;
+    log(`  pending   ${p.step}: nonce ${p.nonce} was reserved by the previous run; checking it…`);
+    const deadline = Date.now() + 180_000;
+    for (;;) {
+      const { block, value: count } = await readPinned(`nonce ${p.nonce}`, (b) =>
+        provider.getTransactionCount(deployer, b),
+      );
+      if (count > p.nonce) {
+        // Used. Whether by this step's tx is for its isDone to say, from reads at ≥ this block.
+        raiseFloor(block);
+        log(`            used by block ${block}; the step is re-checked from on-chain state`);
+        st.pending = undefined;
+        save();
+        return;
+      }
+      if (Date.now() > deadline) {
+        // Unused for 3 min: probably dropped, but a copy may still sit in some mempool. The next
+        // send takes this nonce, so only one of the two can ever be mined. `pending` stays until
+        // that send overwrites it.
+        reuseNonce = p.nonce;
+        log(`            unused after 180 s; the next tx re-uses nonce ${p.nonce}`);
+        return;
+      }
+      await sleep(3000);
+    }
   }
 
   function deployStep(
@@ -243,7 +371,7 @@ export async function deployAether(
       run: async () => {
         const cf = await ethers.getContractFactory(contractName, signer);
         const req = await cf.getDeployTransaction(...args());
-        const receipt = await sendTracked(id, () => signer.sendTransaction(req));
+        const receipt = await sendTracked(id, (ov) => signer.sendTransaction({ ...req, ...ov }));
         if (!receipt.contractAddress) throw new Error(`${id}: no contract address in receipt`);
         set(receipt.contractAddress as `0x${string}`, receipt.blockNumber);
         save();
@@ -336,7 +464,7 @@ export async function deployAether(
       },
       run: async () => {
         const aeth = await testTokenC(must(addrOf("AETH")));
-        await sendTracked("fundFarm", () => aeth.mint(must(st.contracts.farm), BUDGET));
+        await sendTracked("fundFarm", (ov) => aeth.mint(must(st.contracts.farm), BUDGET, ov));
       },
     },
   );
@@ -348,12 +476,15 @@ export async function deployAether(
     const addr = await (await factoryC()).getPair(a, b);
     return addr === "0x0000000000000000000000000000000000000000" ? undefined : addr;
   };
-  const recordPair = async (p: PairConfig, address: string) => {
+  // token0/token1 are the two addresses sorted, as AetherFactory.createPair orders them: no read.
+  const recordPair = (p: PairConfig, address: string) => {
     const rec = pairRecord(pairLabel(p, cfg));
-    const pair = await ethers.getContractAt("AetherPair", address);
+    const a = must(addrOf(p.base));
+    const b = must(addrOf(p.quote));
+    const [t0, t1] = BigInt(a) < BigInt(b) ? [a, b] : [b, a];
     rec.address = address as `0x${string}`;
-    rec.token0 = (await pair.token0()) as `0x${string}`;
-    rec.token1 = (await pair.token1()) as `0x${string}`;
+    rec.token0 = t0 as `0x${string}`;
+    rec.token1 = t1 as `0x${string}`;
   };
 
   for (const p of PAIRS) {
@@ -365,16 +496,23 @@ export async function deployAether(
       isDone: async () => {
         const addr = await pairAddressOnChain(p);
         if (addr && !pairRecord(label).address) {
-          await recordPair(p, addr);
+          recordPair(p, addr);
           save();
         }
         return !!addr;
       },
       run: async () => {
-        await sendTracked(`createPair:${label}`, async () =>
-          (await factoryC()).createPair(must(addrOf(p.base)), must(addrOf(p.quote))),
+        const factory = await factoryC();
+        const receipt = await sendTracked(`createPair:${label}`, (ov) =>
+          factory.createPair(must(addrOf(p.base)), must(addrOf(p.quote)), ov),
         );
-        await recordPair(p, must(await pairAddressOnChain(p)));
+        // The pair address comes from the receipt's PairCreated event, not a getPair read.
+        let pairAddr: string | undefined;
+        for (const l of receipt.logs) {
+          const ev = factory.interface.parseLog(l);
+          if (ev?.name === "PairCreated") pairAddr = ev.args.getValue("pair") as string;
+        }
+        recordPair(p, must(pairAddr));
         save();
       },
     });
@@ -389,12 +527,29 @@ export async function deployAether(
         ? GAS.mint + GAS.approve + GAS.addLiquidity
         : 2n * (GAS.mint + GAS.approve) + GAS.addLiquidity,
       value: nativeSide ? nativeSeed : 0n,
+      // A seed has no on-chain guard (a second addLiquidity just succeeds: twice the native spent,
+      // and on a stale read possibly at the wrong price), so "not seeded" must never come from a
+      // lagging backend. Done = the add tx is recorded as confirmed (this run, an earlier one, or
+      // adopted from `pending`), or the pair has liquidity in a read pinned at ≥ floorBlock.
+      // Not done only if reserves AND totalSupply are all zero there.
       isDone: async () => {
-        const addr = await pairAddressOnChain(p);
+        if (st.steps[`seed:${label}:add`]) return true;
+        const addr = pairRecord(label).address ?? (await pairAddressOnChain(p));
         if (!addr) return false;
         const pair = await ethers.getContractAt("AetherPair", addr);
-        const [r0, r1] = await pair.getReserves();
-        if (r0 === 0n || r1 === 0n) return false;
+        const {
+          value: [r0, r1, supply],
+        } = await readPinned(`seed:${label} state`, async (blockTag) => {
+          const [a, b] = await pair.getReserves({ blockTag });
+          return [a, b, await pair.totalSupply({ blockTag })] as const;
+        });
+        if (r0 === 0n && r1 === 0n && supply === 0n) return false;
+        if (r0 === 0n || r1 === 0n) {
+          throw new Error(
+            `seed:${label}: pair ${addr} has totalSupply ${supply} but reserves ${r0}/${r1}. ` +
+              `Inspect it before seeding; nothing was sent.`,
+          );
+        }
         const rec = pairRecord(label);
         if (!rec.seededReserves) {
           rec.seededReserves = [r0.toString(), r1.toString()];
@@ -418,12 +573,12 @@ export async function deployAether(
           const token = await testTokenC(must(addrOf(sym)));
           const have = await token.balanceOf(deployer);
           if (have < amount) {
-            await sendTracked(`seed:${label}:mint:${sym}`, () =>
-              token.mint(deployer, amount - have),
+            await sendTracked(`seed:${label}:mint:${sym}`, (ov) =>
+              token.mint(deployer, amount - have, ov),
             );
           }
           if ((await token.allowance(deployer, routerAddr)) < amount) {
-            await sendTracked(`approve:${sym}`, () => token.approve(routerAddr, MaxUint256));
+            await sendTracked(`approve:${sym}`, (ov) => token.approve(routerAddr, MaxUint256, ov));
           }
         }
 
@@ -431,7 +586,7 @@ export async function deployAether(
           const [tokenSym, tokenAmt] =
             nativeSide === "base" ? [p.quote, amountQuote] : [p.base, amountBase];
           const nativeAmt = nativeSide === "base" ? amountBase : amountQuote;
-          await sendTracked(`seed:${label}:add`, () =>
+          await sendTracked(`seed:${label}:add`, (ov) =>
             router.addLiquidityETH(
               must(addrOf(tokenSym)),
               tokenAmt,
@@ -439,11 +594,11 @@ export async function deployAether(
               nativeAmt,
               deployer,
               deadline,
-              { value: nativeAmt },
+              { value: nativeAmt, ...ov },
             ),
           );
         } else {
-          await sendTracked(`seed:${label}:add`, () =>
+          await sendTracked(`seed:${label}:add`, (ov) =>
             router.addLiquidity(
               must(addrOf(p.base)),
               must(addrOf(p.quote)),
@@ -453,11 +608,16 @@ export async function deployAether(
               amountQuote,
               deployer,
               deadline,
+              ov,
             ),
           );
         }
         const pair = await ethers.getContractAt("AetherPair", must(pairRecord(label).address));
-        const [r0, r1] = await pair.getReserves();
+        const [r0, r1] = await readUntil(
+          `seed:${label} reserves`,
+          () => pair.getReserves(),
+          ([a, b]) => a > 0n && b > 0n,
+        );
         pairRecord(label).seededReserves = [r0.toString(), r1.toString()];
         save();
       },
@@ -490,8 +650,13 @@ export async function deployAether(
       },
       run: async () => {
         const lp = must(pairRecord(label).address);
-        await sendTracked(`farmAdd:${label}`, async () => (await farmC()).add(p.allocPoint, lp));
-        pairRecord(label).pid = await findPid(lp);
+        const farm = await farmC();
+        await sendTracked(`farmAdd:${label}`, (ov) => farm.add(p.allocPoint, lp, ov));
+        pairRecord(label).pid = await readUntil(
+          `farmAdd:${label} pid`,
+          () => findPid(lp),
+          (pid) => pid !== undefined,
+        );
         save();
       },
     });

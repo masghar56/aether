@@ -69,11 +69,14 @@ function renderApp(path = "/") {
   );
 }
 
-describe("app shell", () => {
+// The whole app (lazy Shell + page chunks) renders here. The first test pays the cold module
+// transform, which under a full parallel run took > 5 s (vitest's default test timeout), so
+// these tests get 20 s and the first wait 15 s.
+describe("app shell", { timeout: 20_000 }, () => {
   it("redirects / to /swap and renders the swap panel", async () => {
     renderApp("/");
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Swap" }, { timeout: 5000 }),
+      await screen.findByRole("heading", { level: 1, name: "Swap" }, { timeout: 15_000 }),
     ).toBeInTheDocument();
     // The mocked deployment has no tokens, so nothing is preselected.
     expect(screen.getByRole("button", { name: "Select a token" })).toBeInTheDocument();

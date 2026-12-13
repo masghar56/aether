@@ -1,0 +1,206 @@
+{
+  "status": "complete",
+  "chainId": 11155111,
+  "name": "Sepolia",
+  "deployer": "0xf03a68a4926F34531B85553efad6E96F3089B3Cc",
+  "startedAt": "2026-12-13T15:40:55.360Z",
+  "deployedAt": "2026-12-13T16:15:04.197Z",
+  "gitCommit": "d693921-dirty",
+  "initCodeHash": "0xd65818fd26afb2c3147248d1133d680d763026da13deb4938a4588b22e9a5a0d",
+  "logScanFromBlock": 12329965,
+  "contracts": {
+    "factory": "0x22caA6D85322952e0A7F63EDAA212D389E26C223",
+    "router": "0x138fa9184CE2cB35863E9a6aA5407E52deD6f428",
+    "weth": "0x807Bd2e90efc792b391d93aB857df907CE120867",
+    "farm": "0x1D3c89d7fDc4999583c18C97267a1Ca0552da553"
+  },
+  "params": {
+    "feeToSetter": "0xf03a68a4926F34531B85553efad6E96F3089B3Cc",
+    "rewardPerBlock": "2777777777777777777",
+    "farmStartBlock": "0",
+    "farmBudget": "600000000000000000000000",
+    "rewardBlockTimeMs": 12000
+  },
+  "tokens": [
+    {
+      "symbol": "WETH",
+      "name": "Wrapped Ether",
+      "address": "0x807Bd2e90efc792b391d93aB857df907CE120867",
+      "decimals": 18,
+      "role": "wrappedNative"
+    },
+    {
+      "symbol": "USDC",
+      "name": "Aether Test USDC",
+      "address": "0x8Bc20d8666BE1BbC990676C314dCA39CC3070db8",
+      "decimals": 6,
+      "role": "market"
+    },
+    {
+      "symbol": "USDT",
+      "name": "Aether Test USDT",
+      "address": "0x3Ed70eA0761c350f0Cb43c13B7f7D0d13a05c681",
+      "decimals": 6,
+      "role": "market"
+    },
+    {
+      "symbol": "DAI",
+      "name": "Aether Test DAI",
+      "address": "0xB419a87dA23d43bb77e7b9B606212841A0068Fcd",
+      "decimals": 18,
+      "role": "market"
+    },
+    {
+      "symbol": "WBTC",
+      "name": "Aether Test WBTC",
+      "address": "0x5CEd7b58F6D2728D546891526cD3724c080918bB",
+      "decimals": 8,
+      "role": "market"
+    },
+    {
+      "symbol": "LINK",
+      "name": "Aether Test LINK",
+      "address": "0xCac3A924b18e0f6eFA38c0636866D44b021921c2",
+      "decimals": 18,
+      "role": "market"
+    },
+    {
+      "symbol": "AETH",
+      "name": "Aether",
+      "address": "0x11Cc1D0706651B9bF37bAB933E2674E16766f9b2",
+      "decimals": 18,
+      "role": "reward"
+    }
+  ],
+  "pairs": [
+    {
+      "label": "WETH/USDC",
+      "token0": "0x807Bd2e90efc792b391d93aB857df907CE120867",
+      "token1": "0x8Bc20d8666BE1BbC990676C314dCA39CC3070db8",
+      "address": "0xdfD2810B82E49942013e643C56C8882046FCc48e",
+      "pid": 0,
+      "seededReserves": [
+        "20000000000000000",
+        "60000000"
+      ]
+    },
+    {
+      "label": "WETH/AETH",
+      "token0": "0x11Cc1D0706651B9bF37bAB933E2674E16766f9b2",
+      "token1": "0x807Bd2e90efc792b391d93aB857df907CE120867",
+      "address": "0xdE7BBf331812DdF17d7548e10e4e64Ce02aCF34d",
+      "pid": 1,
+      "seededReserves": [
+        "24000000000000000000",
+        "20000000000000000"
+      ]
+    },
+    {
+      "label": "USDC/USDT",
+      "token0": "0x3Ed70eA0761c350f0Cb43c13B7f7D0d13a05c681",
+      "token1": "0x8Bc20d8666BE1BbC990676C314dCA39CC3070db8",
+      "address": "0x8b5B5C84aF95A08b66c8d541B4a675A83DE0c6DB",
+      "pid": 2,
+      "seededReserves": [
+        "1000000000000",
+        "1000000000000"
+      ]
+    },
+    {
+      "label": "USDC/DAI",
+      "token0": "0x8Bc20d8666BE1BbC990676C314dCA39CC3070db8",
+      "token1": "0xB419a87dA23d43bb77e7b9B606212841A0068Fcd",
+      "address": "0x58Fa9c26A2fEdBbfbD51e31894d7fe6904C3A7c9",
+      "pid": 3,
+      "seededReserves": [
+        "1000000000000",
+        "1000000000000000000000000"
+      ]
+    },
+    {
+      "label": "WBTC/USDC",
+      "token0": "0x5CEd7b58F6D2728D546891526cD3724c080918bB",
+      "token1": "0x8Bc20d8666BE1BbC990676C314dCA39CC3070db8",
+      "address": "0x24E3E300CbdFbFCB949452ba1aa18add6AD81109",
+      "pid": 4,
+      "seededReserves": [
+        "1052631578",
+        "1000000000000"
+      ]
+    },
+    {
+      "label": "LINK/WETH",
+      "token0": "0x807Bd2e90efc792b391d93aB857df907CE120867",
+      "token1": "0xCac3A924b18e0f6eFA38c0636866D44b021921c2",
+      "address": "0x79AB0193B2894ff0552528E981251624A0727D43",
+      "pid": 5,
+      "seededReserves": [
+        "20000000000000000",
+        "3333333333333333333"
+      ]
+    },
+    {
+      "label": "AETH/USDC",
+      "token0": "0x11Cc1D0706651B9bF37bAB933E2674E16766f9b2",
+      "token1": "0x8Bc20d8666BE1BbC990676C314dCA39CC3070db8",
+      "address": "0x59231c93C4Ec83a35f922ca2684E139F0909c1dD",
+      "pid": 6,
+      "seededReserves": [
+        "200000000000000000000000",
+        "500000000000"
+      ]
+    }
+  ],
+  "steps": {
+    "deploy:weth": "0xe1f784e36aac974be16b18c0d34677b9823bd13469dbf4965bba6a1aebbec4c5",
+    "deploy:factory": "0x1af7f516e72ee6f47ea66e35613b3445330947ab7aef943f347c6a8ebeaffcbf",
+    "deploy:router": "0xf88374c2c23b7655f681f22163e26c6d722fb87714cd72c184c852fa3d9d0b87",
+    "deploy:token:USDC": "0x0b573698deee2e02016277cc21c16b10c02e74331040dac01a18dbf9e5188c88",
+    "deploy:token:USDT": "0x6a5d8d07add3de0a818b16805e7d3abda34c90b67ea68c24effb13c7b161a23c",
+    "deploy:token:DAI": "0x12acadb9177266f32277f00218e4bffabb9b36db13a5430d4fb057102da80999",
+    "deploy:token:WBTC": "0x5df53cf17a55736bc8a31dab23e99b92cad94359eedcfa4d27fc17ad910242c2",
+    "deploy:token:LINK": "0x82dc0bcc024e91f9cddffce4d3c8ebb82861518bb208a74bd90d522d3ad03d7a",
+    "deploy:token:AETH": "0x0dc8ded1518c4e256da90186cc3c5e2c5567a29b9b4d8aade9c909ff167e5919",
+    "deploy:farm": "0x746a0fc90cf55f300b45ec927e4e94b65414aeed790728704bbc196b0e66c5ff",
+    "fundFarm": "0x2f70cb215a4bf4e845b12841a286c8ea691c6e6402336b079fb7d065985cacdb",
+    "createPair:WETH/USDC": "0xcd5efb8d47f62d8fab363452f2946e2e26c39adefb0ac1cf24ffcaa886d67211",
+    "createPair:WETH/AETH": "0x79d05701f4b18f89161982a827ce008f687becbf99eb9b10efaffa403529bd4f",
+    "createPair:USDC/USDT": "0xc8a35264c65c69f784cf3519b453c3936284815b8bb2c697a541be6cd6d5c07d",
+    "createPair:USDC/DAI": "0x4286344bc58b2b95c9eb8e5e4a23740b0bed4114613eef476148cb62debc9064",
+    "createPair:WBTC/USDC": "0x67d9b970beb8aee6292558400ef05dbe6802c576772ed9499205fcf89890cb44",
+    "createPair:LINK/WETH": "0x14560e90296104ad0657c659ce142b666715af64b5d524008ce05abc72f4b91d",
+    "createPair:AETH/USDC": "0xebd149c76da601f295c2613aa0e4dd3f7e9c1c3bff2a6bcc73d534da6924885c",
+    "seed:WETH/USDC:mint:USDC": "0xf79e78d485b7153e596caf1cb08d4d3ac4bb8ed883a1a30cd7e5a1a31730d2d8",
+    "approve:USDC": "0x9afa54f413ef4b05e7170f0a5ee8e87984f020e8289f8762eeb142398c6ddc03",
+    "seed:WETH/USDC:add": "0x36d2ef5504326597921bac4a423edcbe83eca9eb0dbd9455a681205bd03e63cd",
+    "seed:WETH/AETH:mint:AETH": "0x224d1a18695eda1d2c740f609b2f0acef711b388e4a135279fe8f10b593f4bde",
+    "approve:AETH": "0x44d7b5c21a9395c8917716a2d6214f48863a0f4dac6a78fb6cb9e19c63b827cc",
+    "seed:WETH/AETH:add": "0x25aa47cbe02cb69886817261bbaa556285e8c30db7c8629cdddbf5c943626cf2",
+    "seed:USDC/USDT:mint:USDC": "0xb8f7e9f1ca47296c5908bcc830b72630f79a64e62fcce8b39ba49c5576f30a92",
+    "seed:USDC/USDT:mint:USDT": "0xf81365c0a0e3dbdb5b14d7447468f597e0359ff525e8516c469883975d9d172e",
+    "approve:USDT": "0x2ffe589d920c6475cabb27872bd11d7ff227df4f2bb6d6f86b9f4ecaaa52cc8a",
+    "seed:USDC/USDT:add": "0x2f901c7b6e6ed962149fd36659f40b76ee045f5e9dc27ff483e3b2b46bdb70f2",
+    "seed:USDC/DAI:mint:USDC": "0xe2e18953e0c8ec6731631f173e990db9c77d722f5e7f38f57731a55a7bf10861",
+    "seed:USDC/DAI:mint:DAI": "0x987102a04b78e3376280b0ed70f5ca6408d4151399782c8c6be3ea9804a2835d",
+    "approve:DAI": "0xd44af6892adcf5eeecacdbee92d2a243195bd7128fc180220ae306c187d20347",
+    "seed:USDC/DAI:add": "0x4a8045ecb9f00c8855396bc6ddffd13d846e1221d6f767d4b7768f7eb4604ced",
+    "seed:WBTC/USDC:mint:WBTC": "0x48d3f3155711cdec1863c02e915447cfdfbe81e41471947bcc48303a2243cc44",
+    "approve:WBTC": "0x04e52ad879b66df97372edb719e89fa7b9c6c77012794d84390fdc494516f3be",
+    "seed:WBTC/USDC:mint:USDC": "0x0277eace13fb0287522bf9cf284a85b3cc996d0bb3a489a6671288e3fae81ce0",
+    "seed:WBTC/USDC:add": "0x521d2a2df0e54320e21d30bca4c4b0d54f68d8d080e37c585c60d15c4ebe0755",
+    "seed:LINK/WETH:mint:LINK": "0xb2e2fdd0ffc111b3542da1b1a52108c3d3bc21de4f4e4d91c59dec2ac24e691b",
+    "approve:LINK": "0xa3b3b539973a7c1503deebf5dadf5e35d1ce6deb50a184f5fd518f6d6c662859",
+    "seed:LINK/WETH:add": "0xa45c9b47076041ec228975109125e5610f491829cb8e94cf0178a5b11c1f2ace",
+    "seed:AETH/USDC:mint:AETH": "0x7a89012b02557785c97b4214af39aa72b08109b94794cd5b90e62a731696a581",
+    "seed:AETH/USDC:mint:USDC": "0x4531a75377b2c1f09b647e41e39b6d9f628a796211ac13e53cbe1816753d9970",
+    "seed:AETH/USDC:add": "0x9cdc19d79e6b83824fad88350b3792e63604c30dae10d7883dad1603c018937b",
+    "farmAdd:WETH/USDC": "0x5a762f8365267bd16386c186fe7f4c66e159944e95d8e39a089bc6d9181414ed",
+    "farmAdd:WETH/AETH": "0x09b6813b21e980c44b5192b567ce4ef95b2bfd22cf78eb7b82a07bcd33321c18",
+    "farmAdd:USDC/USDT": "0xc28ec7b14a76953b15c6308c3d4176a3ac7493895d9becd0e2f6e1caa3631dfa",
+    "farmAdd:USDC/DAI": "0x4c8bf735c9b60bd9b8cdf227a75069d2e91077314107b6a6a6779814c7e0ef8e",
+    "farmAdd:WBTC/USDC": "0x127ccc5c94b05d6f3db40e88e9c79556a86785807464fe4c6c717f111bca79ea",
+    "farmAdd:LINK/WETH": "0x312fa49b05ecfa3b935c22ebd77c4cc3bc0479c514465c914799eec649faa36b",
+    "farmAdd:AETH/USDC": "0x10b3adfe6ef36ad9f46a994a917e52fa84668ce70903fa8a3ccabc42f5f03b72"
+  },
+  "seedTrades": []
+}

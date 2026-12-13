@@ -4,5 +4,7 @@ pnpm-lock.yaml
 packages/contracts/artifacts
 packages/contracts/cache
 packages/contracts/typechain-types
+# rewritten by the deploy/seed tooling after every tx (deploymentFile.ts); formatting would be undone
+packages/contracts/deployments
 coverage
 apps/web/src/generated

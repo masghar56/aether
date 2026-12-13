@@ -145,10 +145,23 @@ deploy:
 
 <!-- deployed-addresses:begin (generated: pnpm contracts readme:addresses) -->
 
-_No public deployment yet._ Every chain is configured, but the deployer hasn't been funded
-from the faucets, so nothing is live on a public testnet. Run it locally with
-`pnpm dev:local`; this table fills itself in from `packages/contracts/deployments/` after
-the first `deploy:<chain> --yes`.
+| Chain              | Factory                                                                                          | Router                                                                                           | Wrapped native                                                                                   | MasterFarm                                                                                       | Deployed   |
+| ------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ---------- |
+| Sepolia (11155111) | [`0x22ca…C223`](https://sepolia.etherscan.io/address/0x22caA6D85322952e0A7F63EDAA212D389E26C223) | [`0x138f…f428`](https://sepolia.etherscan.io/address/0x138fa9184CE2cB35863E9a6aA5407E52deD6f428) | [`0x807B…0867`](https://sepolia.etherscan.io/address/0x807Bd2e90efc792b391d93aB857df907CE120867) | [`0x1D3c…a553`](https://sepolia.etherscan.io/address/0x1D3c89d7fDc4999583c18C97267a1Ca0552da553) | 2026-12-13 |
+
+<details><summary>Sepolia: tokens and pairs</summary>
+
+| Token | Address                                                                                          |     | Pair (farm pid) | Address                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------ | --- | --------------- | ------------------------------------------------------------------------------------------------ |
+| WETH  | [`0x807B…0867`](https://sepolia.etherscan.io/address/0x807Bd2e90efc792b391d93aB857df907CE120867) |     | WETH/USDC (0)   | [`0xdfD2…c48e`](https://sepolia.etherscan.io/address/0xdfD2810B82E49942013e643C56C8882046FCc48e) |
+| USDC  | [`0x8Bc2…0db8`](https://sepolia.etherscan.io/address/0x8Bc20d8666BE1BbC990676C314dCA39CC3070db8) |     | WETH/AETH (1)   | [`0xdE7B…F34d`](https://sepolia.etherscan.io/address/0xdE7BBf331812DdF17d7548e10e4e64Ce02aCF34d) |
+| USDT  | [`0x3Ed7…c681`](https://sepolia.etherscan.io/address/0x3Ed70eA0761c350f0Cb43c13B7f7D0d13a05c681) |     | USDC/USDT (2)   | [`0x8b5B…c6DB`](https://sepolia.etherscan.io/address/0x8b5B5C84aF95A08b66c8d541B4a675A83DE0c6DB) |
+| DAI   | [`0xB419…8Fcd`](https://sepolia.etherscan.io/address/0xB419a87dA23d43bb77e7b9B606212841A0068Fcd) |     | USDC/DAI (3)    | [`0x58Fa…A7c9`](https://sepolia.etherscan.io/address/0x58Fa9c26A2fEdBbfbD51e31894d7fe6904C3A7c9) |
+| WBTC  | [`0x5CEd…18bB`](https://sepolia.etherscan.io/address/0x5CEd7b58F6D2728D546891526cD3724c080918bB) |     | WBTC/USDC (4)   | [`0x24E3…1109`](https://sepolia.etherscan.io/address/0x24E3E300CbdFbFCB949452ba1aa18add6AD81109) |
+| LINK  | [`0xCac3…21c2`](https://sepolia.etherscan.io/address/0xCac3A924b18e0f6eFA38c0636866D44b021921c2) |     | LINK/WETH (5)   | [`0x79AB…7D43`](https://sepolia.etherscan.io/address/0x79AB0193B2894ff0552528E981251624A0727D43) |
+| AETH  | [`0x11Cc…f9b2`](https://sepolia.etherscan.io/address/0x11Cc1D0706651B9bF37bAB933E2674E16766f9b2) |     | AETH/USDC (6)   | [`0x5923…c1dD`](https://sepolia.etherscan.io/address/0x59231c93C4Ec83a35f922ca2684E139F0909c1dD) |
+
+</details>
 
 <!-- deployed-addresses:end -->
 

@@ -238,7 +238,8 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
 - [x] **2 — Periphery / router**: AetherLibrary (factory-lookup `pairFor`, pricing), WETH9, AetherRouter02 (add/remove liquidity incl. ETH + permit, 6 swap variants, multi-hop, deadlines, slippage, quote passthroughs)
 - [x] **3 — Tests**: 111 tests: pair, LP/permit, router (all functions, 2- and 3-token paths), libraries, 200-op stateful fuzz. 100% line coverage on core/periphery/libraries
 - [x] **4 — Tokens + faucet + farm**: TestToken (faucet, cooldown, cap), token deploy config, MasterFarm (pre-funded rewards, duplicate-LP guard, exact emergencyWithdraw). 135 tests, 100% lines
-- [x] **5 — Deploy + seed**: resumable/idempotent deploy (32 steps, 7 pairs), seed-trades, verify, typed ABI export, pipeline test. Proven on a local node incl. a real kill-and-resume. **Public deploys not run yet** (deployer needs funding)
+- [x] **5 — Deploy + seed**: resumable/idempotent deploy (32 steps, 7 pairs), seed-trades, verify, typed ABI export, pipeline test. Proven on a local node incl. a real kill-and-resume. **Sepolia deployed 2026-12-13** (all 17 contracts
+      verified on Etherscan); the other 6 testnets not yet
 - [x] **6 — Web shell / wallet / chains**: wagmi from deployed chains (fallback RPCs, EIP-6963), connect modal + account menu, chain switcher + wrong-network banner, 9 routes (stubs), theme tokens + UI primitives, format helpers. 45 web tests
 - [x] **7 — Swap**: multi-path quotes (direct/WETH/USDC/AETH, best of all), exact-in + exact-out, price impact
       tiers, approvals (exact default), simulate-before-send with decoded errors, all 6 router functions,
@@ -354,6 +355,23 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
   - To test an interruption on Windows, kill the **node** process (`node -r ts-node/register/transpile-only
 scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the deploy keeps running.
   - The end-of-deploy invariants (`assertDeploymentInvariants`) are also run by `test/deploy.test.ts`.
+  - **Public deploys need a dedicated RPC** (`<CHAIN>_RPC_URL`: Alchemy/Infura). The first Sepolia deploy
+    over publicnode stopped twice: its load balancer sends consecutive reads to servers at different
+    heights, so `getPair` returned 0 and then `token1()` returned `0x` right after createPair confirmed.
+    The engine now survives that anyway, but don't rely on it:
+    - **Exactly-once sends**: `sendTracked` gives every tx an explicit nonce and saves
+      `pending {step, nonce}` **before** the broadcast, the hash right after (hardhat's signer can't sign
+      without sending). `settlePending` on resume: hash → adopt; hash not found / nonce only → read the
+      deployer nonce at a pinned block: used → raise `floorBlock` and let isDone decide; unused for
+      3 min → the next tx re-uses that nonce, so a stray copy and the re-send can't both be mined.
+    - **Seeds have no on-chain guard** (a second addLiquidity just succeeds), so their isDone is true if
+      the add tx is recorded, else reads reserves + totalSupply **pinned at a block ≥ `floorBlock`**
+      (`readPinned`; a lagging backend errors on an unknown block and is retried) and says "not seeded"
+      only when all three are 0. Test: "a seed whose hash was never saved is not re-sent when 'latest'
+      reads are stale" (fails if the reads go back to "latest").
+    - Values recorded after a tx come from the receipt (pair address from `PairCreated`; token0/token1
+      by sorting) or go through `readUntil` (reserves, pid); never from one "latest" read.
+  - `deployments/` is in `.prettierignore`: the tooling rewrites those files after every tx.
 - **Two block-number spaces; don't mix them.** `params.farmStartBlock` (MasterFarm's constructor arg) is
   in the EVM's `block.number` space, which is the **L1** block number on Arbitrum. The deployment file's
   `logScanFromBlock` (the factory's deploy block, the frontend's `eth_getLogs` floor) is an **RPC/L2**
@@ -395,9 +413,9 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
 - Known harmless peer warning: a nested WalletConnect dependency wants `zod@3`; the app uses zod 4.
 - **The web app's chains = the exported deployments, nothing else.** `lib/deployedChains.ts` filters
   `chainMeta` (7 testnets + `LOCAL_CHAIN` from `chains.ts`) by `src/generated`. With **no** deployment
-  exported, the app renders `NoDeployments` (setup instructions) instead of the shell. Until the first
-  public deploy is exported, that's what a production build shows; locally, run `deploy:local --yes` +
-  `export-abis --local`. Sepolia is the preferred home chain (banner target), else the first deployed.
+  exported, the app renders `NoDeployments` (setup instructions) instead of the shell. Since the Sepolia
+  deploy, `chain11155111.ts` is committed, so a production build opens on Sepolia; locally, run
+  `deploy:local --yes` + `export-abis --local`. Sepolia is the preferred home chain (banner target), else the first deployed.
 - **Browser RPCs are public only.** Each chain has `rpcUrl` + `fallbackRpcUrl` (different providers,
   checked 2026-12; Amoy's official RPC didn't answer, so publicnode is its primary). wagmi uses a
   `fallback` transport with batching + retries. The `<CHAIN>_RPC_URL` env overrides are for deploys only
@@ -577,7 +595,9 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
     deploy puts **Multicall3** at its canonical address (`ensureLocalMulticall3`, `hardhat_setCode`,
     no tx, idempotent; `chainMeta` LOCAL_META has `multicall3`), so all paths are one `eth_call` with
     allowFailure; and the local transport has `retryCount: 0`. Public chains keep fallback + retries.
-    Sepolia timing: measure after the first public deploy.
+    **Sepolia** (production build, public browser RPC, `quote-timing.mjs --base <vite preview>`):
+    median 1,154 ms warm before the single-multicall change (3 sequential `eth_call`s ≈ 280 ms each;
+    the first quote of a session was 5.6 s, a 4.7 s cold first call on the public RPC).
   - **First load**: `main.tsx` → `App` paints `ShellFrame` (static header + `PageSkeleton`) from React
     alone; `Shell` (wagmi, viem, query, router) and the current page are lazy chunks requested before
     render. Each route is `React.lazy` (`pages/lazyPages.ts`) behind `<Suspense fallback={<PageSkeleton/>}>`,
@@ -611,6 +631,7 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
     balances point to the faucet; first visit has empty states. APRs above 1,000,000% show as a bound
     (`formatApr`).
   - **README** is the front door; its addresses table is generated (`pnpm contracts readme:addresses`,
-    `--check` in review) between markers. Don't hand-edit that section.
+    `--check` in review) between markers. Don't hand-edit that section. The generator runs its output
+    through Prettier (repo config), so `format:check` and `--check` agree.
   - **History is clean** (checked in phase 12): only `.env.example` was ever committed; the only key in
     the repo is Hardhat's public dev key #0 in the README Quickstart. Keep it that way.
