@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
     "contracts": "pnpm --filter @aether/contracts",
-    "web": "pnpm --filter @aether/web"
+    "web": "pnpm --filter @aether/web",
+    "keeper": "pnpm --filter @aether/keeper"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

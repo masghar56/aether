@@ -10,6 +10,7 @@ import { impactTier, LP_FEE_PCT } from "@/lib/swap/math";
 import type { SwapQuote } from "@/lib/swap/quote";
 import { maximumIn, minimumOut } from "@/lib/swap/slippage";
 import type { SwapToken } from "@/lib/swap/tokens";
+import { MarketPriceRows } from "./MarketPriceRows";
 
 type OkQuote = Extract<SwapQuote, { status: "ok" }>;
 
@@ -90,6 +91,7 @@ export function SwapDetails(p: {
           <Icon name="swap" size={14} className="text-ink-subtle" />
         </button>
       </Row>
+      <MarketPriceRows quote={quote} />
       {quote.mode === "exactIn" ? (
         <Row label="Minimum received">
           <span className="num">

@@ -1,0 +1,26 @@
+{
+  "name": "@aether/keeper",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Aether price keeper: arbitrages pools toward Chainlink market prices (phase 13)",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && vitest run -c vitest.integration.config.ts",
+    "test:unit": "vitest run",
+    "test:integration": "vitest run -c vitest.integration.config.ts",
+    "cycle": "ts-node --transpile-only src/cli.ts",
+    "fund": "ts-node --transpile-only src/fund.ts"
+  },
+  "dependencies": {
+    "@aether/contracts": "workspace:*",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "solc": "0.8.24",
+    "ts-node": "^10.9.2",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

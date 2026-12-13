@@ -35,7 +35,17 @@ export interface AetherChain {
   readonly accent: `#${string}`;
   /** Where to get native gas for this testnet (shown by the deploy script and, later, the UI). */
   readonly faucets: readonly string[];
+  /**
+   * Chainlink USD price feeds (proxy addresses) on this chain, for the price keeper and the
+   * market-price display (phase 13). Optional: a missing feed means that asset has no market
+   * price here (the keeper skips its pools, the UI shows nothing). Decimals are read from the
+   * feed, never assumed. See config/market.ts.
+   */
+  readonly priceFeeds?: Partial<Record<FeedAsset, `0x${string}`>>;
 }
+
+/** Assets with a Chainlink USD feed the keeper can use. */
+export type FeedAsset = "ETH" | "BTC" | "LINK";
 
 const native = (name: string, symbol: string): NativeCurrency => ({ name, symbol, decimals: 18 });
 
@@ -51,6 +61,13 @@ export const CHAINS = {
     nativeCurrency: native("Sepolia Ether", "ETH"),
     accent: "#627EEA",
     faucets: ["https://cloud.google.com/application/web3/faucet/ethereum/sepolia"],
+    // Proxies quoted on docs.chain.link (data-feeds getting-started / api-reference pages,
+    // 2026-12), each checked on-chain: description() "BTC / USD" / "ETH / USD", 8 decimals,
+    // updated within the hour. LINK/USD: not added until confirmed from Chainlink's docs.
+    priceFeeds: {
+      BTC: "0x1b44F3514812d835EB1BDB0acB33d3fA3351Ee43",
+      ETH: "0x694AA1769357215DE4FAC081bf1f309aDC325306",
+    },
   },
   baseSepolia: {
     key: "baseSepolia",

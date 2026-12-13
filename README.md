@@ -199,6 +199,50 @@ deploy:
    `deployments/<chainId>.json`, `apps/web/src/generated/` and this README. The app picks the
    chain up from the generated files; nothing else changes.
 
+## Price keeper
+
+Testnet pools drift from real prices: nobody arbitrages them. `packages/keeper` is a small bot
+that trades each pool back toward its market price, one cycle per run.
+
+- **Market prices.** Chainlink feeds on Sepolia: BTC/USD (WBTC) and ETH/USD (WETH). A feed whose
+  `updatedAt` is more than 2 hours old is rejected, and that pool is skipped. USDT and DAI target
+  exactly $1. **AETH has no real market: its target ($2.50) is a synthetic number in
+  `packages/contracts/config/market.ts`.** LINK has no feed configured yet.
+- **Exact sizing.** The input that moves a constant-product pool to a target price, with the
+  0.30% fee, is solved in closed form (no guess-and-iterate) and tested across reserve shapes.
+- **Deadband.** A pool is traded only when it is more than 0.5% off the market, and then only to
+  the edge of the band (0.49%), not to the midpoint. Limits in `packages/keeper/src/config.ts`:
+  maximum trade size per pool, trades per cycle, native spend per cycle, inventory floors per
+  token, and a profitability check (the deviation must beat the fee plus gas).
+- **Its own account.** The keeper never uses the deployer's key. `pnpm keeper fund --chain
+sepolia` (dry run; add `--yes` to send) tops it up from the deployer: owner-minted test tokens
+  and native gas, up to target balances. The keeper warns when a balance nears its floor.
+
+```bash
+pnpm keeper cycle --chain local --once            # dry run (the default): table of what it would do
+pnpm keeper cycle --chain sepolia --live --once   # simulate, then send (KEEPER_PRIVATE_KEY)
+pnpm keeper cycle --chain sepolia --loop --interval 900
+KEEPER_DISABLED=1 pnpm keeper cycle ...           # kill switch: exits before reading anything
+```
+
+**Hosting.** `.github/workflows/keeper.yml` runs one cycle on a cron. It is a **dry run until the
+repository variable `KEEPER_LIVE` is `true`**. Secrets: `KEEPER_PRIVATE_KEY` and, optionally,
+`SEPOLIA_RPC_URL`. The repository variable `KEEPER_DISABLED=1` turns it off. The cadence is the
+single `cron:` value in that file.
+
+**Gas per day.** A rebalance measured on a local node costs about **188k gas**: a 141k swap plus
+a 46k exact approval. A cycle with nothing to do costs nothing, since it only reads. The worst
+case is the cycle limit (4 trades) on every run:
+
+| Cadence          | Runs/day | Worst case (4 trades/run) | At 1 gwei     | At 10 gwei   |
+| ---------------- | -------- | ------------------------- | ------------- | ------------ |
+| every 15 minutes | 96       | 72.2M gas                 | 0.072 ETH/day | 0.72 ETH/day |
+| 4 times a day    | 4        | 3.0M gas                  | 0.003 ETH/day | 0.03 ETH/day |
+
+In practice, most runs trade nothing: a pool is only traded once it is more than 0.5% off. A
+pool that drifts out of the band once an hour costs about 4.5M gas/day at either cadence
+(0.0045 ETH at 1 gwei). Each run is also capped at `maxNativeSpendPerCycle` (0.01 ETH).
+
 ## Known limitations
 
 - **Shallow WETH pools.** Only the wrapped-native side of a pool costs real (faucet) money, so
@@ -210,7 +254,8 @@ deploy:
   can't be backdated, and nothing is fabricated or interpolated. Every chart states how many
   points it has and over what window. Nothing is annualised until there's a day of data.
 - **Prices come from the pools, not an oracle.** USD values are only as meaningful as the
-  testnet pools. Native USD prices for POL, BNB and AVAX are fixed fictions.
+  testnet pools. Native USD prices for POL, BNB and AVAX are fixed fictions. The price keeper
+  (above) pulls the pools toward Chainlink prices, but only within its 0.5% band and its limits.
 - **Limit orders are deferred.** They need an on-chain order book and a keeper to fill orders,
   which haven't been built. There is no `/limit` page rather than a page that does nothing.
 - **No bridge.** A real bridge needs a relayer we don't run, and a mock one would be a fake
@@ -221,8 +266,8 @@ deploy:
   blocks. A dust-sized stake gives an absurd APR, so it's shown as a bound. When the farm's
   balance runs out, harvests pay what's left and the rest is forfeited. The app warns as the
   runway shrinks.
-- **The first public deploy hasn't happened yet** (the deployer needs faucet funds). Until then,
-  a production build shows setup instructions instead of the app.
+- **Only Sepolia is deployed.** The other six testnets need faucet funds first. A production
+  build shows only the deployed chains.
 
 ## Contributing and tests
 

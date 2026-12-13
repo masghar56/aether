@@ -22,6 +22,7 @@ import {
   type PairMeta,
 } from "@/lib/pools/volume";
 import { poolImpliedUsdPrices } from "@/lib/swap/prices";
+import { MarketPriceDetails } from "./MarketPriceDetails";
 
 type SortKey = "label" | "tvl" | "volume" | "fees" | "apr";
 
@@ -277,6 +278,7 @@ export function PoolsTable() {
             <span className="text-ink-subtle">needs 24h of history</span>
           )}
         </dd>
+        <MarketPriceDetails pair={r.address} label={r.label} />
       </dl>
       <div className="flex flex-wrap gap-2">
         <Link
@@ -532,8 +534,8 @@ export function PoolsTable() {
         </div>
       )}
       <p className="border-t border-line p-4 text-xs text-ink-subtle">
-        Prices come from the pools themselves with USDC as $1 (no oracle on testnets). TVL counts
-        both reserves.
+        Prices come from the pools themselves with USDC as $1. TVL counts both reserves. Market
+        prices in the details are from Chainlink feeds (AETH's is synthetic), shown only when fresh.
       </p>
     </Panel>
   );

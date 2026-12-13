@@ -1,0 +1,53 @@
+# Aether price keeper on Sepolia: one cycle per scheduled run (phase 13).
+#
+# DRY RUN BY DEFAULT. It reads feeds and pools and logs what it would do; it sends nothing until
+# the repository variable KEEPER_LIVE is set to "true" (Settings → Secrets and variables →
+# Actions → Variables). Kill switch: repository variable KEEPER_DISABLED = "1" (every run exits
+# before reading anything). Secrets: KEEPER_PRIVATE_KEY (the keeper's own account, never the
+# deployer's; only needed live), SEPOLIA_RPC_URL (optional: a dedicated RPC; falls back to the
+# public one in chains.ts).
+name: keeper
+
+on:
+  schedule:
+    # ── THE CADENCE: the one value to change. Cron is UTC; GitHub may start runs late. ──
+    #   every 15 minutes:  "*/15 * * * *"
+    #   4 times a day:     "0 */6 * * *"
+    # Gas per day at each cadence: README → "Price keeper".
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# One keeper at a time: two runs sending from the same key would collide on nonces.
+concurrency:
+  group: keeper-sepolia
+  cancel-in-progress: false
+
+jobs:
+  cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KEEPER_DISABLED: ${{ vars.KEEPER_DISABLED }}
+      KEEPER_LIVE: ${{ vars.KEEPER_LIVE }}
+      KEEPER_PRIVATE_KEY: ${{ secrets.KEEPER_PRIVATE_KEY }}
+      SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Keeper cycle
+        run: |
+          if [ "$KEEPER_LIVE" = "true" ]; then MODE=--live; else MODE=--dry-run; fi
+          echo "mode: $MODE"
+          pnpm keeper cycle --chain sepolia "$MODE" --once

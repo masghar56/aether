@@ -67,6 +67,7 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
 ├── scripts/                  # dev-local.mjs (pnpm dev:local) + lib/exit-with-parent.cjs
 ├── LICENSE                   # MIT
 ├── .github/workflows/ci.yml  # build + typecheck + lint + format:check + test on push / PR (no secrets)
+├── .github/workflows/keeper.yml # price keeper cron (Sepolia), dry run unless vars.KEEPER_LIVE == 'true'
 ├── docs/screenshots/         # <page>-desktop|mobile.png from apps/web/scripts/screenshots.mjs (README)
 ├── .env.example              # PRIVATE_KEY, <CHAIN>_RPC_URL ×7, ETHERSCAN_API_KEY, VITE_*
 ├── eslint.config.mjs         # single flat config for the whole repo
@@ -79,7 +80,9 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
 │       │   ├── tokens.ts     # TEST_TOKENS deployed per chain (USDC 6, USDT 6, DAI 18, WBTC 8, LINK 18, AETH 18)
 │       │   ├── deploy.ts     # per-chain deploy params (zod): wrapped native, rewardPerBlock derivation,
 │       │   │                 #   farm budget, seed prices/depths, PAIRS (pid = index)
-│       │   └── deployment.ts # zod schema + types of deployments/<chainId>.json (imported by apps/web)
+│       │   ├── deployment.ts # zod schema + types of deployments/<chainId>.json (imported by apps/web)
+│       │   └── market.ts     # phase 13: market source per token (feed / $1 peg / synthetic AETH),
+│       │                     #   MARKET (staleness 2h, deadband 0.5%), KEEPER_ADDRESSES, checkFeedRound
 │       ├── contracts/        # Solidity sources
 │       │   ├── core/         # AetherERC20 (LP token + permit), AetherPair, AetherFactory
 │       │   ├── periphery/    # AetherRouter02, WETH9
@@ -103,6 +106,12 @@ pnpm contracts export-abis [--local]      # -> apps/web/src/generated/
 │       │                     #   deploymentFile (atomic JSON IO), args, prng
 │       ├── deployments/      # <chainId>.json per chain: committed for public chains; 31337.json gitignored
 │       └── hardhat.config.ts # networks generated from config/chains.ts
+│   └── keeper/               # @aether/keeper (phase 13): price keeper, one cycle per run
+│       ├── src/              # config (limits, inventory), math (exact input to a target price),
+│       │                     #   plan (PURE planCycle), chain (viem reads, feeds, sendTrade), keeper
+│       │                     #   (runCycle + kill switch), log (JSON lines + table), cli, fund, deployment
+│       ├── test/             # unit: math, plan, feeds
+│       └── test-integration/ # hardhat node :8547 + real deploy + MockAggregatorV3.sol (solc-js 0.8.24)
 └── apps/
     └── web/                  # @aether/web
         ├── index.html
@@ -278,6 +287,12 @@ The chain key is also the Hardhat network name (`--network avalancheFuji`).
       "Unavailable" portfolio, empty-farm copy, APR bound); /limit removed; README front door with a
       generated addresses table, MIT LICENSE, CI workflow, complete .env.example, favicon + og:image.
       165 contract, 252 unit, 37 integration tests
+- [x] **13 — Chainlink price keeper**: `packages/keeper` (Sepolia feeds BTC/USD + ETH/USD with a 2h
+      staleness check, $1 pegs, synthetic AETH), closed-form trade size, 0.5% deadband traded to its
+      edge, per-pool / per-cycle / native / inventory-floor / profitability limits, simulate-first sends
+      with slippage + deadline, JSON logs, kill switch, funding script, GitHub Actions cron (dry run by
+      default); market price + deviation + last rebalance on pools and swap. 47 keeper unit, 6 keeper
+      integration (mock aggregator), 258 web unit tests
 
 ## Notes / gotchas
 
@@ -642,3 +657,27 @@ scripts/deploy.ts`). `timeout pnpm …` only kills the pnpm wrapper and the depl
     through Prettier (repo config), so `format:check` and `--check` agree.
   - **History is clean** (checked in phase 12): only `.env.example` was ever committed; the only key in
     the repo is Hardhat's public dev key #0 in the README Quickstart. Keep it that way.
+- **Phase 13 (price keeper) rules**:
+  - **Purely additive**: no contract, deploy pipeline or existing page behaviour changed. Feed
+    addresses live in `chains.ts` (`priceFeeds`), sources/thresholds in `config/market.ts`, keeper
+    limits in `packages/keeper/src/config.ts`. Feed addresses come from docs.chain.link and are checked
+    on-chain (`description()`, decimals). **LINK/USD isn't configured** (unconfirmed address): no
+    market price for LINK, and LINK/WETH is skipped.
+  - **Staleness by the chain clock**: `checkFeedRound(round, latestBlock.timestamp, 7200)` is shared
+    by the keeper and the web app. Stale, non-positive or incomplete → no price → nothing shown / traded.
+  - **Sizing**: `inputToReachPrice` is the exact solution of the 0.30%-fee constant-product equation
+    (isqrt, bigint), tested to land within one raw unit. Target = band edge × (1 − edgeInset 0.02),
+    so a +5% move ends at −0.49%, and the next cycle is a no-op.
+  - Caps apply in order: max trade USD (per-pool override), inventory above the floor, trades per cycle,
+    native budget (input + gas × gasUnitsPerTrade), dust; then the profitability check
+    (|deviation| > 0.3% fee + gas% + minEdgeOverCostPct). Every skip is logged with its code.
+    Measured cost: ~141k gas swap + ~46k exact approve; the plan budgets 250k per trade.
+  - **The keeper has its own key** (`KEEPER_PRIVATE_KEY`; hardhat #19 locally) and its address must
+    match `KEEPER_ADDRESSES`. `fund` refuses keeper == deployer. Never run the keeper or `fund` on a
+    chain while another process sends from the same key (nonces).
+  - The keeper reads deployments itself (`src/deployment.ts`): `@aether/contracts` only exports
+    `config/*`. The CLI loads the root `.env` with `process.loadEnvFile`.
+  - **"Last rebalanced"** in the UI = the latest scanned Swap whose `trader` (tx.from) is the
+    keeper address, from the shared swap scan; "not in the scanned history" otherwise.
+  - Workflow: dry run unless `vars.KEEPER_LIVE == 'true'`; `vars.KEEPER_DISABLED` kill switch;
+    one run at a time (`concurrency`). The cadence is the single `cron:` value.
